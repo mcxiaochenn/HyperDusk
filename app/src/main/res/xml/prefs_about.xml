@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="应用信息">
+        <Preference
+            android:key="pref_about_version"
+            android:selectable="false"
+            android:title="版本" />
+        <Preference
+            android:key="pref_about_framework"
+            android:selectable="false"
+            android:title="框架连接" />
+        <Preference
+            android:selectable="false"
+            android:summary="com.mcxiaochen.hyperdusk"
+            android:title="包名" />
+        <Preference
+            android:selectable="false"
+            android:summary="AGPL-3.0"
+            android:title="许可证" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="项目">
+        <Preference
+            android:key="pref_about_project"
+            android:summary="GitHub 仓库与说明文档"
+            android:title="项目主页" />
+        <Preference
+            android:key="pref_about_issues"
+            android:title="问题反馈" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="上游">
+        <Preference
+            android:key="pref_about_upstream"
+            android:summary="界面与偏好设置基础设施来自 HyperCeiler（AGPL-3.0）"
+            android:title="HyperCeiler" />
+    </PreferenceCategory>
+</PreferenceScreen>

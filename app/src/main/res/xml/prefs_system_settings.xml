@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="快捷手势">
+        <Preference
+            android:fragment="com.mcxiaochen.hyperdusk.home.pages.VolumeUpFeatureFragment"
+            android:key="pref_volume_up_entry"
+            android:summary="在「快捷手势」内显示入口，并在灭屏时双击音量上键触发所选动作"
+            android:title="双击音量上键" />
+        <Preference
+            android:fragment="com.mcxiaochen.hyperdusk.home.pages.BackTapFeatureFragment"
+            android:key="pref_back_tap_entry"
+            android:summary="在「背部轻敲」选项中补全「手电筒」，并启用敲击开关灯能力"
+            android:title="背部轻敲 · 手电筒" />
+    </PreferenceCategory>
+</PreferenceScreen>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="系统界面">
+        <Preference
+            android:fragment="com.mcxiaochen.hyperdusk.home.pages.SystemSettingsPageFragment"
+            android:icon="@drawable/ic_default"
+            android:key="pref_system_settings"
+            android:summary="快捷手势与按键交互增强"
+            android:title="系统设置" />
+        <Preference
+            android:fragment="com.mcxiaochen.hyperdusk.home.pages.ThemeManagerPageFragment"
+            android:icon="@drawable/ic_default"
+            android:key="pref_theme_manager"
+            android:summary="本地 .mtz 主题导入与开发者调试支持"
+            android:title="主题商店" />
+    </PreferenceCategory>
+</PreferenceScreen>

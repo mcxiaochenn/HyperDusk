@@ -1,0 +1,11 @@
+# HyperDusk R8 rules (derived from HyperCeiler app/src/main/keepRules/rules.keep)
+-keep class com.mcxiaochen.hyperdusk.HyperDuskModule { *; }
+-keep public class * extends io.github.libxposed.api.XposedModule {
+    public <init>();
+}
+-adaptresourcefilecontents META-INF/xposed/java_init.list
+-keep class com.mcxiaochen.hyperdusk.home.pages.** { *; }
+-keep class com.mcxiaochen.hyperdusk.about.** { *; }
+-keep class com.mcxiaochen.hyperdusk.settings.** { *; }
+-keep class com.mcxiaochen.hyperdusk.dashboard.** { *; }
+-keep class fan.** { *; }

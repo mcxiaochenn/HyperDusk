@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="模块">
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="module.enabled"
+            android:summary="关闭后三项功能立即停用"
+            android:title="模块总开关" />
+        <Preference
+            android:key="pref_framework_status"
+            android:selectable="false"
+            android:title="框架连接" />
+        <Preference
+            android:key="pref_active_features"
+            android:selectable="false"
+            android:title="已开启子功能" />
+        <Preference
+            android:key="pref_restart_scopes"
+            android:summary="重启全部作用域以重新加载 Hook（需要 Root 权限）"
+            android:title="重启作用域" />
+        <Preference
+            android:key="pref_refresh_status"
+            android:summary="重新读取框架服务与系统手势配置"
+            android:title="刷新模块状态" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="显示">
+        <SwitchPreference
+            android:defaultValue="false"
+            android:key="ui.float_navigation"
+            android:summary="启用 HyperCeiler 风格悬浮胶囊底栏"
+            android:title="悬浮底部导航栏" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="系统快捷入口">
+        <Preference
+            android:key="pref_accessibility"
+            android:summary="快速跳转系统设置里的「无障碍」页面"
+            android:title="系统无障碍设置" />
+    </PreferenceCategory>
+</PreferenceScreen>

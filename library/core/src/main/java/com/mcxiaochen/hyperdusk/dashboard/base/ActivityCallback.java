@@ -28,7 +28,6 @@ import androidx.preference.Preference;
 
 import com.mcxiaochen.hyperdusk.common.log.AndroidLog;
 import com.mcxiaochen.hyperdusk.dashboard.SubSettings;
-import com.mcxiaochen.hyperdusk.prefs.XmlPreference;
 import com.mcxiaochen.hyperdusk.utils.SettingLauncherHelper;
 
 public interface ActivityCallback {
@@ -73,10 +72,7 @@ public interface ActivityCallback {
             args.putString("key", preference.getKey());
         }
 
-        if (preference instanceof XmlPreference xmlPreference) {
-            if (args == null) args = new Bundle();
-            args.putInt(":settings:fragment_resId", xmlPreference.getInflatedXml());
-        } else {
+        {
             Intent intent = preference.getIntent();
             if (intent != null) {
                 Bundle bundle = intent.getExtras();

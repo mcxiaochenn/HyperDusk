@@ -24,15 +24,7 @@ import androidx.annotation.NonNull;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 
-import com.mcxiaochen.hyperdusk.core.R;
 import com.mcxiaochen.hyperdusk.dashboard.base.SettingsBaseActivity;
-import com.mcxiaochen.hyperdusk.hooker.framework.OtherSettings;
-import com.mcxiaochen.hyperdusk.hooker.home.HomeDockSettings;
-import com.mcxiaochen.hyperdusk.hooker.home.HomeFolderSettings;
-import com.mcxiaochen.hyperdusk.hooker.home.HomeGestureSettings;
-import com.mcxiaochen.hyperdusk.hooker.various.AlertDialogSettings;
-import com.mcxiaochen.hyperdusk.sub.MultiActionSettings;
-import com.mcxiaochen.hyperdusk.utils.PersistConfig;
 
 import fan.preference.PreferenceFragment;
 
@@ -41,7 +33,6 @@ public abstract class SettingsActivity extends SettingsBaseActivity
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        if (PersistConfig.isAprilFoolsThemeView) setTheme(R.style.AprilFoolsTheme);
         super.onCreate(savedInstanceState);
         initCreate();
     }
@@ -50,12 +41,7 @@ public abstract class SettingsActivity extends SettingsBaseActivity
 
     @Override
     public boolean onPreferenceStartFragment(@NonNull PreferenceFragmentCompat caller, @NonNull Preference pref) {
-        boolean isAddPreferenceKey = caller instanceof OtherSettings ||
-            caller instanceof HomeDockSettings ||
-            caller instanceof HomeFolderSettings ||
-            caller instanceof AlertDialogSettings ||
-            caller instanceof HomeGestureSettings ||
-            caller instanceof MultiActionSettings;
+        boolean isAddPreferenceKey = false;
 
         onStartSettingsForArguments(pref, isAddPreferenceKey);
         return true;

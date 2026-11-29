@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="功能开关">
+        <SwitchPreference
+            android:defaultValue="true"
+            android:key="feature.back_tap_torch.enabled"
+            android:summary="轻敲背部两下或三下开关手电筒"
+            android:title="启用「背部轻敲 · 手电筒」" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="当前配置">
+        <Preference
+            android:key="pref_back_double"
+            android:selectable="false"
+            android:title="轻敲两下" />
+        <Preference
+            android:key="pref_back_triple"
+            android:selectable="false"
+            android:title="轻敲三下" />
+        <Preference
+            android:key="pref_open_settings"
+            android:summary="跳转系统「背部轻敲」页面调整轻敲两下或三下"
+            android:title="配置背部轻敲动作" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="生效说明">
+        <Preference
+            android:key="pref_hint_trigger"
+            android:selectable="false"
+            android:summary="背部轻敲传感器受系统限制，仅在亮屏状态响应。"
+            android:title="触发条件" />
+    </PreferenceCategory>
+</PreferenceScreen>

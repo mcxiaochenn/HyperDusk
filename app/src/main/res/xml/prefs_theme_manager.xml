@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="本地主题">
+        <Preference
+            android:fragment="com.mcxiaochen.hyperdusk.home.pages.ThemeImportFeatureFragment"
+            android:key="pref_theme_import_entry"
+            android:summary="恢复主题商店「从SD卡导入」流程，并放行纯本地 .mtz 主题的应用校验"
+            android:title="允许用户导入自己的主题" />
+    </PreferenceCategory>
+</PreferenceScreen>
