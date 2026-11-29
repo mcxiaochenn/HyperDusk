@@ -94,16 +94,44 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
     }
 
     private void confirmRestart() {
+        List<String> allScopes = new ArrayList<>(HyperDuskKeys.MODULE_SCOPES);
+        CharSequence[] labels = new CharSequence[allScopes.size()];
+        for (int i = 0; i < allScopes.size(); i++) labels[i] = scopeTitle(allScopes.get(i));
+        boolean[] checked = new boolean[allScopes.size()];
+        for (int i = 0; i < checked.length; i++) checked[i] = true;
+
         new AlertDialog.Builder(requireContext())
             .setTitle("重启作用域")
-            .setMessage("将重启全部五个作用域（system 会软重启 zygote），需要 Root 权限。")
-            .setPositiveButton("确定", (dialog, which) -> doRestart())
+            .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+            .setPositiveButton("确定", (dialog, which) -> {
+                List<String> selected = new ArrayList<>();
+                for (int i = 0; i < checked.length; i++) {
+                    if (checked[i]) selected.add(allScopes.get(i));
+                }
+                if (!selected.isEmpty()) doRestart(selected);
+            })
             .setNegativeButton("取消", null)
             .show();
     }
 
-    private void doRestart() {
-        List<String> scopes = new ArrayList<>(HyperDuskKeys.MODULE_SCOPES);
+    private static String scopeTitle(String scope) {
+        switch (scope) {
+            case HyperDuskKeys.PKG_SYSTEM:
+                return "系统框架（软重启）";
+            case HyperDuskKeys.PKG_SETTINGS:
+                return "系统设置";
+            case HyperDuskKeys.PKG_SYSTEMUI:
+                return "系统界面";
+            case HyperDuskKeys.PKG_SECURITYCORE:
+                return "安全核心（快捷手势宿主）";
+            case HyperDuskKeys.PKG_THEMEMANAGER:
+                return "主题商店";
+            default:
+                return scope;
+        }
+    }
+
+    private void doRestart(List<String> scopes) {
         new Thread(() -> {
             RootShell.Result result = RootShell.restartScopes(scopes);
             Activity activity = getActivity();
