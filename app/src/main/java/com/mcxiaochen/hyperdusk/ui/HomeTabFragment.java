@@ -36,7 +36,7 @@ public class HomeTabFragment extends Fragment {
     @Override
     public void onViewInflated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewInflated(view, savedInstanceState);
-        getActionBar().setTitle(R.string.app_name);
+        getActionBar().setTitle("HyperDusk");
         getChildFragmentManager()
             .beginTransaction()
             .replace(R.id.prefs_container, new HomePageFragment())
