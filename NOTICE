@@ -1,0 +1,19 @@
+# NOTICE
+
+HyperDusk is a fork of [HyperCeiler](https://github.com/ReChronoRain/HyperCeiler)
+(upstream commit `b7db6fdb5350edde49353e28c8cf6049034e3cc1`, 2026-11-29),
+Copyright (C) 2023-2026 HyperCeiler Contributions, licensed under the
+GNU Affero General Public License v3.0.
+
+The module UI, application shell, preference infrastructure and parts of the
+shared library were copied from HyperCeiler and adapted for HyperDusk
+(package rename, removal of unrelated features, HyperDusk-specific pages).
+Files copied from upstream keep their original copyright headers.
+
+HyperDusk-specific parts (the three system hooks under
+`library/libhook/src/main/kotlin/com/mcxiaochen/hyperdusk/hook/`,
+the feature catalog and the HyperDusk preference pages) are
+Copyright (C) 2026 HyperDusk Contributors.
+
+The whole work is distributed under the GNU Affero General Public License v3.0;
+see LICENSE.
