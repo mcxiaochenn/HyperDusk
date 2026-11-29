@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="accessibilityActionPageLeft" type="id" />
-    <item name="accessibilityActionPageRight" type="id" />
-    <item name="accessibilityActionPageUp" type="id" />
-    <item name="accessibilityActionPageDown" type="id" />
+    <item name="various" type="id" />
+    <item name="system_framework" type="id" />
+    <item name="various_theme" type="id" />
 </resources>
