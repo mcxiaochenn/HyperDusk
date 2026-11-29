@@ -1,15 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.mcxiaochen.hyperdusk.about.AboutHeaderPreference android:key="pref_about_header" />
+
     <PreferenceCategory android:title="应用信息">
-        <Preference
-            android:key="pref_about_version"
-            android:selectable="false"
-            android:title="版本" />
         <Preference
             android:key="pref_about_framework"
             android:selectable="false"
             android:title="框架连接" />
+        <Preference
+            android:key="pref_about_device"
+            android:selectable="false"
+            android:title="设备" />
+        <Preference
+            android:key="pref_about_system"
+            android:selectable="false"
+            android:title="系统" />
         <Preference
             android:selectable="false"
             android:summary="com.mcxiaochen.hyperdusk"

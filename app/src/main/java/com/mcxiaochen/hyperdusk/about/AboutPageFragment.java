@@ -29,7 +29,6 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
 
     @Override
     public void initPrefs() {
-        bind("pref_about_version");
         bind("pref_about_framework");
         bind("pref_about_project");
         bind("pref_about_issues");
@@ -53,12 +52,12 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
     }
 
     private void updateStatus() {
-        Preference version = findPreference("pref_about_version");
-        if (version != null) {
-            version.setSummary(BuildConfig.VERSION_NAME + " (" + BuildConfig.GIT_HASH + ")");
-        }
         Preference framework = findPreference("pref_about_framework");
         if (framework != null) framework.setSummary(Application.getFrameworkSummary());
+        Preference device = findPreference("pref_about_device");
+        if (device != null) device.setSummary(android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+        Preference system = findPreference("pref_about_system");
+        if (system != null) system.setSummary("HyperOS 4 · Android " + android.os.Build.VERSION.RELEASE);
     }
 
     @Override
