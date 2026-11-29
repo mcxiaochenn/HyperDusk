@@ -118,8 +118,8 @@ android {
 
 afterEvaluate {
     base {
-        val buildTypeName = if (gradle.startParameter.taskNames.any { it.contains("assembleRelease", ignoreCase = true) }) "release" else "debug"
-        archivesName.set("$apkId-${android.defaultConfig.versionName}-$buildTypeName")
+        // AGP 会自动追加 buildType 后缀，这里只保留「HyperDusk-<version>」
+        archivesName.set("$apkId-${android.defaultConfig.versionName}")
     }
 }
 
