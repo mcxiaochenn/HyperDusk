@@ -9,6 +9,8 @@
  */
 package com.mcxiaochen.hyperdusk;
 
+import android.util.Log;
+
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
 
 import io.github.libxposed.service.XposedService;
@@ -19,7 +21,9 @@ import io.github.libxposed.service.XposedServiceHelper;
  */
 public class Application extends fan.app.Application implements XposedServiceHelper.OnServiceListener {
 
+    private static final String TAG = "HyperDusk";
     private static volatile XposedService sService;
+    private static volatile String sBindError;
 
     @Override
     public void onCreate() {
@@ -27,13 +31,16 @@ public class Application extends fan.app.Application implements XposedServiceHel
         PrefsBridge.initForApp(this);
         try {
             XposedServiceHelper.registerListener(this);
-        } catch (Throwable ignored) {
-            // 没有框架时静默降级为「未激活」。
+            Log.i(TAG, "XposedServiceHelper listener registered");
+        } catch (Throwable t) {
+            sBindError = t.toString();
+            Log.e(TAG, "register XposedService listener failed", t);
         }
     }
 
     @Override
     public void onServiceBind(XposedService service) {
+        Log.i(TAG, "XposedService bound: " + service);
         sService = service;
         try {
             PrefsBridge.setRemotePrefs(service.getRemotePreferences(PrefsBridge.REMOTE_PREFS_GROUP));
@@ -44,6 +51,7 @@ public class Application extends fan.app.Application implements XposedServiceHel
 
     @Override
     public void onServiceDied(XposedService service) {
+        Log.w(TAG, "XposedService died: " + service);
         sService = null;
         PrefsBridge.setRemotePrefs(null);
     }
@@ -77,7 +85,9 @@ public class Application extends fan.app.Application implements XposedServiceHel
     }
 
     public static String getFrameworkSummary() {
-        if (!isFrameworkConnected()) return "未连接到 Xposed 框架";
+        if (!isFrameworkConnected()) {
+            return sBindError == null ? "未连接到 Xposed 框架" : ("未连接到 Xposed 框架（" + sBindError + "）");
+        }
         String name = getFrameworkName();
         String version = getFrameworkVersion();
         int api = getApiVersion();
