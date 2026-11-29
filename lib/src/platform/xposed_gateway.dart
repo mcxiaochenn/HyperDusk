@@ -24,7 +24,7 @@ class XposedStatus {
   final int? apiVersion;
 }
 
-/// 模块固定作用域列表，顺序决定作用域页面与概览展示顺序。
+/// 模块固定作用域列表。
 const List<String> kModuleScopes = <String>[
   'system',
   'com.android.settings',
@@ -45,6 +45,38 @@ Map<String, bool> _parseFeatureFlags(Object? raw) {
     }
   }
   return Map<String, bool>.unmodifiable(result);
+}
+
+List<String> _parseStringList(Object? raw) {
+  if (raw is! List) return const <String>[];
+  return raw.whereType<String>().toList(growable: false);
+}
+
+/// 重启作用域执行结果，对应原生 `restartScopes`。
+class RestartScopesResult {
+  const RestartScopesResult({
+    required this.ok,
+    required this.noRoot,
+    required this.succeeded,
+    required this.failed,
+    required this.message,
+  });
+
+  factory RestartScopesResult.fromMap(Map<String, Object?> data) {
+    return RestartScopesResult(
+      ok: data['ok'] == true,
+      noRoot: data['noRoot'] == true,
+      succeeded: _parseStringList(data['succeeded']),
+      failed: _parseStringList(data['failed']),
+      message: _asString(data['message']) ?? '重启作用域操作已完成。',
+    );
+  }
+
+  final bool ok;
+  final bool noRoot;
+  final List<String> succeeded;
+  final List<String> failed;
+  final String message;
 }
 
 /// 模块运行时状态，对应 MethodChannel 的 `getModuleState`。
@@ -69,10 +101,7 @@ class ModuleState {
       scopes = kModuleScopes;
 
   factory ModuleState.fromMap(Map<String, Object?> data) {
-    final rawScopes = data['scopes'];
-    final scopes = rawScopes is List
-        ? rawScopes.whereType<String>().toList(growable: false)
-        : const <String>[];
+    final scopes = _parseStringList(data['scopes']);
     return ModuleState(
       available: data['available'] == true,
       enabled: data['enabled'] == true,
@@ -92,11 +121,9 @@ class ModuleState {
   final String? backTripleTap;
   final List<String> scopes;
 
-  /// 读取单个子功能的独立开关值（未返回时按默认开启处理）。
   bool isFeatureEnabled(String key, {bool defaultValue = true}) =>
       featureFlags[key] ?? defaultValue;
 
-  /// 判断子功能在运行时是否有效启用（受总开关与子开关双重控制）。
   bool isFeatureActive(String key) => enabled && isFeatureEnabled(key);
 
   String get doubleClickVolumeUpLabel => actionLabelFor(doubleClickVolumeUp);
@@ -135,6 +162,8 @@ abstract interface class XposedGateway {
   Future<bool> setModuleEnabled(bool enabled);
 
   Future<bool> setFeatureEnabled(String key, bool enabled);
+
+  Future<RestartScopesResult> restartScopes(List<String> scopes);
 
   /// [target] 取值：`shortcut` / `backtap` / `accessibility`。
   Future<bool> openSettings(String target);
@@ -201,6 +230,42 @@ final class MethodChannelXposedGateway implements XposedGateway {
       'key': key,
       'enabled': enabled,
     });
+  }
+
+  @override
+  Future<RestartScopesResult> restartScopes(List<String> scopes) async {
+    try {
+      final data = await _channel.invokeMapMethod<String, Object?>(
+        'restartScopes',
+        <String, Object?>{'scopes': scopes},
+      );
+      if (data == null) {
+        return RestartScopesResult(
+          ok: false,
+          noRoot: false,
+          succeeded: const <String>[],
+          failed: scopes,
+          message: '重启作用域无响应，请尝试在管理器中手动重启。',
+        );
+      }
+      return RestartScopesResult.fromMap(data);
+    } on MissingPluginException {
+      return RestartScopesResult(
+        ok: false,
+        noRoot: false,
+        succeeded: const <String>[],
+        failed: scopes,
+        message: '当前平台不支持 Root 重启作用域。',
+      );
+    } catch (error) {
+      return RestartScopesResult(
+        ok: false,
+        noRoot: false,
+        succeeded: const <String>[],
+        failed: scopes,
+        message: '重启作用域失败：$error',
+      );
+    }
   }
 
   @override

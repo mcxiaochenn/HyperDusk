@@ -47,12 +47,12 @@ adb shell settings get system hyperdusk_double_click_volume_up
 
 ## 模块 App
 
-模块 App 本身不参与注入（libxposed API 101 起的既定行为），它是一个 HyperOS 风格的 All-in-One 多级设置盒子，用 [flutter_miuix](https://pub.dev/packages/flutter_miuix) 构建：
+模块 App 本身不参与注入（libxposed API 101 起的既定行为），界面样式与多级菜单交互 **1:1 参考自 [ReChronoRain/HyperCeiler](https://github.com/ReChronoRain/HyperCeiler)**，基于 [flutter_miuix](https://pub.dev/packages/flutter_miuix) 构建：
 
-- **首页总控台**：顶部全局搜索（快速定位分类与子功能）、框架连接状态卡、模块总开关、系统增强大类菜单与模块管理入口；
-- **多级菜单架构**：参考手机系统设置，点击大类（系统框架 / 安全核心与快捷手势 / 系统界面 / 系统设置 / 规划中模块）进入二级菜单，每个子功能拥有独立的三级配置详情页；
-- **子功能独立开关**：在子功能页可单独控制「双击音量上键」与「背部轻敲 · 手电筒」的启用状态（`system_server` 侧即时热生效），同时展示当前 `Settings.System` 绑定动作并支持一键直达系统设置；
-- **模块管理与诊断**：独立提供「模块设置」「作用域与状态」「关于」二级页面。
+- **三标签底部导航**：分为「主页」「设置」「关于」三个主标签页，并支持在「设置」中切换标准底栏与悬浮胶囊底栏；
+- **按用户可感知界面归类**：主菜单直接映射手机系统设置结构（`系统设置 → 快捷手势 → 双击音量上键 / 背部轻敲 · 手电筒`），每个子功能拥有独立配置页且不跨菜单重复出现；
+- **子功能开关语义**：开关同时控制「系统设置 App 内是否显示该功能入口/选项」以及「系统侧功能是否可用」。首次安装激活后，日常切换子开关无需重启手机；
+- **右上角智能重启作用域**：顶栏右上角提供重启作用域按钮（需 Root 权限），根据当前页面影响范围自适应弹窗——单个作用域直接确认/取消，多个作用域提供复选框列表供自由勾选重启。
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="260" alt="首页">
@@ -114,7 +114,9 @@ rust/                       Rust core（初始化状态、应用信息），经 
 android/app/src/main/kotlin/com/mcxiaochen/hyperdusk/
   HyperDuskModule.kt        libxposed 入口，按进程/包名分发
   HyperDuskApplication.kt   XposedService 桥接与 RemotePreferences 读写
-  MainActivity.kt           MethodChannel 桥接与系统设置跳转
+  MainActivity.kt           MethodChannel 桥接、系统设置跳转与重启作用域调用
+  platform/
+    RootShell.kt            通过 su 执行单/多作用域进程重启
   config/                   共享常量（HyperDuskKeys）与跨进程只读配置（HyperDuskPrefs）
   hook/
     core/                   通用 Hook 工具、反射封装与普通进程分发
@@ -138,6 +140,7 @@ tools/icon/generate_icon.py 图标生成脚本（Pillow，产物为自适应图�
 
 ## 致谢
 
+- [ReChronoRain/HyperCeiler](https://github.com/ReChronoRain/HyperCeiler) —— 本项目 App 界面样式、三标签布局与多级菜单交互 1:1 参考了 HyperCeiler 的设计
 - [libxposed](https://github.com/libxposed) —— 模块 API 与 service 桥接
 - [flutter_miuix](https://github.com/ChuxinNeko/flutter_miuix) —— HyperOS 风格 Flutter 组件库
 - [flutter_rust_bridge](https://github.com/fzyzcjy/flutter_rust_bridge) —— Dart ↔ Rust 绑定

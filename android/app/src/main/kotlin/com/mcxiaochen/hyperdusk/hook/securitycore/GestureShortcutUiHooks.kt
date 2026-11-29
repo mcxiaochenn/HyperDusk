@@ -156,6 +156,11 @@ internal object GestureShortcutUiHooks {
             return false
         }
         if (!HyperDuskPrefs.isFeatureEnabled(HyperDuskKeys.FEATURE_VOLUME_UP_DOUBLE_CLICK)) {
+            val existing = SecurityCoreHooks.findPreference(fragment, SecurityCoreHooks.ROW_KEY_VOLUME_UP)
+            if (existing != null) {
+                setProperty(existing, listOf("setVisible"), false)
+                ScReflect.call(existing, listOf("notifyChanged"))
+            }
             return true
         }
         var row = SecurityCoreHooks.findPreference(fragment, SecurityCoreHooks.ROW_KEY_VOLUME_UP)
@@ -164,6 +169,7 @@ internal object GestureShortcutUiHooks {
             row = SecurityCoreHooks.findPreference(fragment, SecurityCoreHooks.ROW_KEY_VOLUME_UP)
         }
         if (row != null) {
+            setProperty(row, listOf("setVisible"), true)
             refreshRow(module, classLoader, fragment, activity)
         }
         return true

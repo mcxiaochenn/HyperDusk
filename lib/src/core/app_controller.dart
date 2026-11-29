@@ -43,6 +43,10 @@ class AppController extends ValueNotifier<AppState> {
 
   final CoreGateway coreGateway;
   final XposedGateway xposedGateway;
+
+  /// 底部导航栏是否采用 HyperCeiler 风格悬浮胶囊。
+  final ValueNotifier<bool> floatingNavigation = ValueNotifier<bool>(false);
+
   bool _initialized = false;
   bool _disposed = false;
 
@@ -111,6 +115,27 @@ class AppController extends ValueNotifier<AppState> {
     }
   }
 
+  /// 切换底部导航栏悬浮胶囊样式。
+  void setFloatingNavigation(bool floating) {
+    if (_disposed) return;
+    floatingNavigation.value = floating;
+  }
+
+  /// 通过 Root 重启指定作用域列表。
+  Future<RestartScopesResult> restartScopes(List<String> scopes) async {
+    try {
+      return await xposedGateway.restartScopes(scopes);
+    } catch (error) {
+      return RestartScopesResult(
+        ok: false,
+        noRoot: false,
+        succeeded: const <String>[],
+        failed: scopes,
+        message: '重启作用域失败：$error',
+      );
+    }
+  }
+
   /// 跳转系统设置页。
   Future<bool> openSettings(String target) {
     return _safeBool(() => xposedGateway.openSettings(target));
@@ -176,6 +201,7 @@ class AppController extends ValueNotifier<AppState> {
   @override
   void dispose() {
     _disposed = true;
+    floatingNavigation.dispose();
     super.dispose();
   }
 }

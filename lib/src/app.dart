@@ -1,17 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:hyperdusk/src/core/app_controller.dart';
-import 'package:hyperdusk/src/ui/pages/home_page.dart';
+import 'package:hyperdusk/src/ui/pages/root_shell_page.dart';
+import 'package:hyperdusk/src/ui/widgets/restart_scope_action.dart';
 
 /// 应用根组件。
 ///
-/// MaterialApp 只承担 Navigator / 路由过渡 / `showLicensePage` 这类不可控路径；
-/// 页面主体全部由 flutter_miuix 渲染：`builder` 里套一层 [MiuixThemeController]，
-/// 让 MaterialApp 的 Navigator 及其所有页面都拿得到 Miuix 主题。
-class HyperDuskApp extends StatelessWidget {
+/// MaterialApp 只承担 Navigator / 路由过渡 / `showLicensePage` 等系统路径；
+/// 页面主体全部由 `flutter_miuix` 渲染，并在根部挂载全局 [FeedbackMessenger]。
+class HyperDuskApp extends StatefulWidget {
   const HyperDuskApp({required this.controller, super.key});
 
   final AppController controller;
+
+  @override
+  State<HyperDuskApp> createState() => _HyperDuskAppState();
+}
+
+class _HyperDuskAppState extends State<HyperDuskApp> {
+  final MiuixSnackbarHostState _snackbarHostState = MiuixSnackbarHostState();
+
+  @override
+  void dispose() {
+    _snackbarHostState.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,16 +39,28 @@ class HyperDuskApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       builder: (context, child) => MiuixThemeController(
         colorSchemeMode: MiuixColorSchemeMode.system,
-        // 透明 Material 只作为 Text 的默认样式祖先：MiuixScaffold 不是 Material
-        // 页面，缺了它所有正文都会带上 Flutter 的黄色缺省下划线（MiuixTopAppBar
-        // 内部自带 Material，所以只有页面主体的文字出问题）。视觉组件仍全部由
-        // flutter_miuix 绘制，这里没有使用任何 Material 视觉组件。
         child: Material(
           type: MaterialType.transparency,
-          child: child ?? const SizedBox.shrink(),
+          child: FeedbackMessenger(
+            snackbarHostState: _snackbarHostState,
+            child: Stack(
+              children: [
+                child ?? const SizedBox.shrink(),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 84),
+                      child: MiuixSnackbarHost(state: _snackbarHostState),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      home: HomePage(controller: controller),
+      home: RootShellPage(controller: widget.controller),
     );
   }
 }

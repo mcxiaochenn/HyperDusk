@@ -4,23 +4,27 @@ import 'package:hyperdusk/src/core/app_controller.dart';
 import 'package:hyperdusk/src/core/app_meta.dart';
 import 'package:hyperdusk/src/core/feature_registry.dart';
 import 'package:hyperdusk/src/platform/xposed_gateway.dart';
-import 'package:hyperdusk/src/ui/pages/about_page.dart';
 import 'package:hyperdusk/src/ui/pages/category_page.dart';
 import 'package:hyperdusk/src/ui/pages/feature_detail_page.dart';
-import 'package:hyperdusk/src/ui/pages/module_settings_page.dart';
-import 'package:hyperdusk/src/ui/pages/scope_page.dart';
 import 'package:hyperdusk/src/ui/widgets/end_value_text.dart';
-import 'package:hyperdusk/src/ui/widgets/miuix_icon_by_name.dart';
+import 'package:hyperdusk/src/ui/widgets/restart_scope_action.dart';
 import 'package:hyperdusk/src/ui/widgets/setting_section.dart';
 import 'package:hyperdusk/src/ui/widgets/status_pill.dart';
 
-/// All-in-One 首页：手机设置风格总控台。
+/// 主页 Tab：1:1 复刻 HyperCeiler 风格。
 ///
-/// 布局结构：全局搜索 + 框架与总开关状态卡 + 系统增强大类菜单 + 模块管理入口。
+/// 布局结构：大标题 + 右上角重启作用域按钮 + 全局搜索栏 + 状态横幅卡 + 系统界面分类列表。
 class HomePage extends StatefulWidget {
-  const HomePage({required this.controller, super.key});
+  const HomePage({
+    required this.controller,
+    required this.bottomNavInset,
+    required this.onOpenSettingsTab,
+    super.key,
+  });
 
   final AppController controller;
+  final double bottomNavInset;
+  final VoidCallback onOpenSettingsTab;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -35,7 +39,6 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _scrollBehavior = miuixScrollBehavior();
-    widget.controller.initialize();
   }
 
   @override
@@ -56,21 +59,9 @@ class _HomePageState extends State<HomePage> {
             subtitle: kAppSubtitle,
             scrollBehavior: _scrollBehavior,
             actions: [
-              MiuixIconButton(
-                onPressed: _refresh,
-                child: miuixIconByName(
-                  name: 'refresh',
-                  fallback: Icons.refresh_rounded,
-                  contentDescription: '刷新',
-                ),
-              ),
-              MiuixIconButton(
-                onPressed: _openAbout,
-                child: miuixIconByName(
-                  name: 'info',
-                  fallback: Icons.info_outline_rounded,
-                  contentDescription: '关于',
-                ),
+              RestartScopeButton(
+                controller: widget.controller,
+                scopes: FeatureRegistry.restartableAppScopes,
               ),
             ],
           ),
@@ -87,7 +78,7 @@ class _HomePageState extends State<HomePage> {
   ) {
     if (state is AppLoading) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(12, insets.top, 12, insets.bottom),
+        padding: EdgeInsets.fromLTRB(12, insets.top, 12, widget.bottomNavInset),
         child: const Center(child: MiuixCircularProgressIndicator()),
       );
     }
@@ -98,26 +89,30 @@ class _HomePageState extends State<HomePage> {
     return MiuixScrollBehaviorListener(
       behavior: _scrollBehavior,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(12, insets.top, 12, insets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(
+          12,
+          insets.top,
+          12,
+          widget.bottomNavInset + 24,
+        ),
         children: [
-          _buildSearchBar(context, module, theme),
+          _buildSearchBar(module, theme),
           const SizedBox(height: 12),
-          _buildStatusSection(state),
+          _buildBannerSection(state),
           const SizedBox(height: 16),
           SettingGroupCard(
-            title: '系统与功能',
             children: [
               for (final category in FeatureRegistry.categories)
                 MiuixArrowPreference(
                   title: category.title,
                   summary: category.summary,
-                  startAction: miuixIconByName(
-                    name: category.iconName,
-                    fallback: category.fallbackIcon,
+                  startAction: HyperMenuIconBadge(
+                    iconName: category.iconName,
+                    fallbackIcon: category.fallbackIcon,
                   ),
                   endActions: [
                     EndValueText(
-                      _categoryStatusLabel(category, module),
+                      _categoryCountLabel(category, module),
                       maxWidth: 96,
                     ),
                   ],
@@ -126,72 +121,12 @@ class _HomePageState extends State<HomePage> {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
-          SettingGroupCard(
-            title: '模块管理',
-            children: [
-              MiuixArrowPreference(
-                title: '模块设置',
-                summary: '全局总开关、配置备份预留与系统跳转',
-                startAction: miuixIconByName(
-                  name: 'settings',
-                  fallback: Icons.settings_rounded,
-                ),
-                onClick: _openModuleSettings,
-                insideMargin: kSettingRowMargin,
-              ),
-              MiuixArrowPreference(
-                title: '作用域与状态',
-                summary: '查看 ${module.scopes.length} 个固定作用域的注入状态',
-                startAction: miuixIconByName(
-                  name: 'extension',
-                  fallback: Icons.extension_rounded,
-                ),
-                endActions: [
-                  EndValueText('${module.scopes.length} 项', maxWidth: 80),
-                ],
-                onClick: _openScopes,
-                insideMargin: kSettingRowMargin,
-              ),
-              MiuixArrowPreference(
-                title: '关于 HyperDusk',
-                startAction: miuixIconByName(
-                  name: 'info',
-                  fallback: Icons.info_outline_rounded,
-                ),
-                endActions: const [EndValueText('v$kAppVersion', maxWidth: 80)],
-                onClick: _openAbout,
-                insideMargin: kSettingRowMargin,
-              ),
-              MiuixArrowPreference(
-                title: '项目主页',
-                startAction: miuixIconByName(
-                  name: 'link',
-                  fallback: Icons.open_in_new_rounded,
-                ),
-                onClick: () => widget.controller.openUrl(kProjectHomeUrl),
-                insideMargin: kSettingRowMargin,
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Center(
-            child: MiuixText(
-              'HyperDusk v$kAppVersion · MIT',
-              style: theme.textStyles.footnote1,
-              color: theme.colors.onBackgroundVariant,
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildSearchBar(
-    BuildContext context,
-    ModuleState module,
-    MiuixThemeData theme,
-  ) {
+  Widget _buildSearchBar(ModuleState module, MiuixThemeData theme) {
     return MiuixSearchBar(
       insideMargin: EdgeInsets.zero,
       expanded: _searchExpanded,
@@ -203,7 +138,7 @@ class _HomePageState extends State<HomePage> {
       },
       inputField: MiuixInputField(
         query: _query,
-        label: '搜索模块分类或子功能',
+        label: '搜索功能',
         expanded: _searchExpanded,
         onQueryChange: (value) => setState(() => _query = value),
         onSearch: (_) {},
@@ -226,15 +161,11 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-      content: _buildSearchResults(context, module, theme),
+      content: _buildSearchResults(module, theme),
     );
   }
 
-  Widget _buildSearchResults(
-    BuildContext context,
-    ModuleState module,
-    MiuixThemeData theme,
-  ) {
+  Widget _buildSearchResults(ModuleState module, MiuixThemeData theme) {
     final trimmed = _query.trim();
     if (trimmed.isEmpty) {
       return Padding(
@@ -245,7 +176,7 @@ class _HomePageState extends State<HomePage> {
             vertical: 14,
           ),
           child: MiuixText(
-            '输入关键词快速定位功能，例如「手电筒」「音量」「系统界面」',
+            '输入关键词搜索，如「快捷手势」「音量」「手电筒」',
             style: theme.textStyles.body2,
             color: theme.colors.onSurfaceVariantSummary,
           ),
@@ -263,7 +194,7 @@ class _HomePageState extends State<HomePage> {
             vertical: 14,
           ),
           child: MiuixText(
-            '未找到与「$trimmed」匹配的分类或功能',
+            '未找到与「$trimmed」匹配的功能',
             style: theme.textStyles.body2,
             color: theme.colors.onSurfaceVariantSummary,
           ),
@@ -278,21 +209,23 @@ class _HomePageState extends State<HomePage> {
         children: [
           if (result.features.isNotEmpty)
             SettingGroupCard(
-              title: '匹配子功能',
+              title: '功能项',
               children: [
                 for (final feature in result.features)
                   MiuixArrowPreference(
                     title: feature.title,
-                    summary: '${feature.groupTitle} · ${feature.summary}',
-                    startAction: miuixIconByName(
-                      name: feature.iconName,
-                      fallback: feature.fallbackIcon,
+                    summary:
+                        '${feature.categoryTitle} · ${feature.sectionTitle}',
+                    startAction: HyperMenuIconBadge(
+                      iconName: feature.iconName,
+                      fallbackIcon: feature.fallbackIcon,
+                      size: 34,
                     ),
                     endActions: [
                       EndValueText(
                         module.isFeatureActive(feature.preferenceKey)
                             ? feature.summaryValueOf(module)
-                            : '已停用',
+                            : '已关闭',
                         maxWidth: 112,
                       ),
                     ],
@@ -301,21 +234,22 @@ class _HomePageState extends State<HomePage> {
                   ),
               ],
             ),
-          if (result.features.isNotEmpty && result.categories.isNotEmpty)
+          if (result.features.isNotEmpty && result.sections.isNotEmpty)
             const SizedBox(height: 12),
-          if (result.categories.isNotEmpty)
+          if (result.sections.isNotEmpty)
             SettingGroupCard(
-              title: '匹配分类',
+              title: '设置分组',
               children: [
-                for (final category in result.categories)
+                for (final section in result.sections)
                   MiuixArrowPreference(
-                    title: category.title,
-                    summary: category.summary,
-                    startAction: miuixIconByName(
-                      name: category.iconName,
-                      fallback: category.fallbackIcon,
+                    title: section.title,
+                    summary: section.summary,
+                    startAction: HyperMenuIconBadge(
+                      iconName: section.iconName,
+                      fallbackIcon: section.fallbackIcon,
+                      size: 34,
                     ),
-                    onClick: () => _openCategory(category),
+                    onClick: () => _openSection(section),
                     insideMargin: kSettingRowMargin,
                   ),
               ],
@@ -325,27 +259,25 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildStatusSection(AppState state) {
+  Widget _buildBannerSection(AppState state) {
     return switch (state) {
-      AppLoading() => const _LoadingCard(),
-      AppReady(:final xposed, :final module) => _StatusCard(
+      AppLoading() => const SizedBox.shrink(),
+      AppReady(:final xposed, :final module) => _HyperStatusBanner(
         xposed: xposed,
         module: module,
-        onToggle: _onToggleModule,
+        onTap: widget.onOpenSettingsTab,
       ),
       AppFailure(:final message) => _FailureCard(
         message: message,
-        onRetry: _refresh,
+        onRetry: () => widget.controller.initialize(force: true),
       ),
     };
   }
 
-  String _categoryStatusLabel(BoxCategorySpec category, ModuleState module) {
-    if (category.isPlannedOnly) return '规划中';
-    final features = FeatureRegistry.featuresForCategory(category.id);
-    if (features.isEmpty) return '已就绪';
-    final active = FeatureRegistry.activeCountForCategory(category.id, module);
-    return '$active/${features.length} 已启用';
+  String _categoryCountLabel(AppMenuCategory category, ModuleState module) {
+    final features = category.allFeatures;
+    final active = FeatureRegistry.activeFeatureCount(features, module);
+    return '$active/${features.length} 已开启';
   }
 
   ModuleState _moduleOf(AppState state) {
@@ -356,19 +288,20 @@ class _HomePageState extends State<HomePage> {
     };
   }
 
-  Future<void> _onToggleModule(bool enabled) async {
-    await widget.controller.setModuleEnabled(enabled);
-  }
-
-  void _refresh() {
-    widget.controller.initialize(force: true);
-  }
-
-  void _openCategory(BoxCategorySpec category) {
+  void _openCategory(AppMenuCategory category) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
             CategoryPage(controller: widget.controller, category: category),
+      ),
+    );
+  }
+
+  void _openSection(AppMenuSection section) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            SectionPage(controller: widget.controller, section: section),
       ),
     );
   }
@@ -381,85 +314,50 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
-
-  void _openModuleSettings() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ModuleSettingsPage(controller: widget.controller),
-      ),
-    );
-  }
-
-  void _openScopes() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ScopePage(controller: widget.controller),
-      ),
-    );
-  }
-
-  void _openAbout() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AboutPage(controller: widget.controller),
-      ),
-    );
-  }
 }
 
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({
+/// 1:1 对标 HyperCeiler `settings_banner_main_layout` 的首页状态横幅。
+class _HyperStatusBanner extends StatelessWidget {
+  const _HyperStatusBanner({
     required this.xposed,
     required this.module,
-    required this.onToggle,
+    required this.onTap,
   });
 
   final XposedStatus xposed;
   final ModuleState module;
-  final ValueChanged<bool> onToggle;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final active = xposed.connected && module.enabled;
+    final title = !xposed.connected
+        ? '未连接到 Xposed 框架'
+        : (module.enabled ? '模块已激活' : '模块总开关已关闭');
+    final summary = !xposed.connected
+        ? '请在框架管理器中启用模块并重启相关作用域'
+        : '${xposed.frameworkName ?? 'Xposed'}'
+              '${xposed.frameworkVersion?.isNotEmpty == true ? ' ${xposed.frameworkVersion}' : ''}'
+              ' · API ${xposed.apiVersion ?? '?'}';
+
     return MiuixCard(
-      child: Column(
-        children: [
-          MiuixBasicComponent(
-            title: '框架服务',
-            summary: _frameworkSummary(xposed),
-            startAction: miuixIconByName(
-              name: 'extension',
-              fallback: Icons.extension_rounded,
-            ),
-            endActions: [StatusPill(connected: xposed.connected)],
-            insideMargin: kSettingRowMargin,
-          ),
-          const MiuixHorizontalDivider(),
-          MiuixSwitchPreference(
-            title: '模块总开关',
-            summary: _moduleSwitchSummary(module),
-            value: module.enabled,
-            enabled: module.available,
-            onChanged: onToggle,
-            insideMargin: kSettingRowMargin,
-          ),
-        ],
+      child: MiuixBasicComponent(
+        title: title,
+        summary: summary,
+        startAction: HyperMenuIconBadge(
+          iconName: 'extension',
+          fallbackIcon: xposed.connected
+              ? Icons.verified_rounded
+              : Icons.error_outline_rounded,
+          active: active,
+          size: 40,
+        ),
+        endActions: [StatusPill(connected: xposed.connected)],
+        onClick: onTap,
+        insideMargin: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       ),
     );
   }
-}
-
-String _frameworkSummary(XposedStatus status) {
-  if (!status.connected) return '未连接到 Xposed 框架';
-  final name = status.frameworkName ?? 'Xposed';
-  final version = status.frameworkVersion;
-  final versionText = version == null || version.isEmpty ? '' : ' $version';
-  final api = status.apiVersion;
-  return '$name$versionText · ${api == null ? 'API 未知' : 'API $api'}';
-}
-
-String _moduleSwitchSummary(ModuleState module) {
-  if (!module.available) return '框架未连接，无法修改';
-  return module.enabled ? '关闭后所有手势与增强功能立即停止响应' : '所有功能已全局停用';
 }
 
 class _FailureCard extends StatelessWidget {
@@ -497,20 +395,6 @@ class _FailureCard extends StatelessWidget {
           const SizedBox(height: 16),
           MiuixButton(onPressed: onRetry, child: const MiuixText('重试')),
         ],
-      ),
-    );
-  }
-}
-
-class _LoadingCard extends StatelessWidget {
-  const _LoadingCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return const MiuixCard(
-      child: SizedBox(
-        height: 112,
-        child: Center(child: MiuixCircularProgressIndicator()),
       ),
     );
   }

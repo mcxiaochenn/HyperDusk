@@ -4,9 +4,12 @@
 const String kAppVersion = '0.0.1';
 
 /// 应用副标题与目标平台描述。
-const String kAppSubtitle = 'HyperOS · All-in-One 增强盒子';
+const String kAppSubtitle = 'HyperOS 4 · 系统增强模块';
 const String kAppPlatformSummary = 'Android 17 · API 37';
 
 /// 项目主页与问题反馈入口。
 const String kProjectHomeUrl = 'https://github.com/mcxiaochenn/HyperDusk';
 const String kProjectIssuesUrl = '$kProjectHomeUrl/issues';
+
+/// 界面样式与多级菜单参考来源（鸣谢）。
+const String kHyperCeilerUrl = 'https://github.com/ReChronoRain/HyperCeiler';

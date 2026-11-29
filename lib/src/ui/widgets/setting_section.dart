@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:hyperdusk/src/ui/widgets/end_value_text.dart';
+import 'package:hyperdusk/src/ui/widgets/miuix_icon_by_name.dart';
 
-/// 卡片列表行的统一内边距。
+/// 卡片列表行的统一内边距（对标 HyperCeiler Miuix 列表项规范）。
 const EdgeInsets kSettingRowMargin = EdgeInsets.symmetric(
   horizontal: 16,
   vertical: 14,
@@ -17,7 +18,6 @@ class SettingGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final nonEmpty = children;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -25,14 +25,50 @@ class SettingGroupCard extends StatelessWidget {
         MiuixCard(
           child: Column(
             children: [
-              for (var index = 0; index < nonEmpty.length; index++) ...[
+              for (var index = 0; index < children.length; index++) ...[
                 if (index > 0) const MiuixHorizontalDivider(),
-                nonEmpty[index],
+                children[index],
               ],
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// HyperCeiler 列表项左侧图标徽章（圆角矩形容器 + 高亮图标）。
+class HyperMenuIconBadge extends StatelessWidget {
+  const HyperMenuIconBadge({
+    required this.iconName,
+    required this.fallbackIcon,
+    this.active = true,
+    this.size = 38,
+    super.key,
+  });
+
+  final String iconName;
+  final IconData fallbackIcon;
+  final bool active;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MiuixTheme.of(context).colors;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: active ? colors.secondaryContainer : colors.surfaceContainerHigh,
+        shape: const MiuixSquircleBorder(cornerRadius: 11),
+      ),
+      child: miuixIconByName(
+        name: iconName,
+        fallback: fallbackIcon,
+        size: size * 0.56,
+        tint: active ? colors.primary : colors.onSurfaceContainerHigh,
+      ),
     );
   }
 }

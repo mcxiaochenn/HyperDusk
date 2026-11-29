@@ -107,10 +107,11 @@ internal object SystemServerHooks {
                     module.log(
                         Log.INFO,
                         TAG,
-                        "back tap torch paused by preference switch (action=$action), original logic restored",
+                        "back tap torch paused by preference switch (action=$action), trigger suppressed",
                     )
                 }
-                chain.proceed()
+                // 关闭状态时不执行手电筒触发（也不透传给默认恒关灯的 launchTorch，避免误关手电筒）
+                false
             } else {
                 try {
                     val sent = sendTorchToggleBroadcast(chain.getThisObject())

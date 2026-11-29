@@ -4,12 +4,13 @@ import 'package:hyperdusk/src/core/app_controller.dart';
 import 'package:hyperdusk/src/core/feature_registry.dart';
 import 'package:hyperdusk/src/platform/xposed_gateway.dart';
 import 'package:hyperdusk/src/ui/widgets/miuix_icon_by_name.dart';
+import 'package:hyperdusk/src/ui/widgets/restart_scope_action.dart';
 import 'package:hyperdusk/src/ui/widgets/setting_section.dart';
 
-/// 独立子功能设置页（三级菜单）。
+/// 四级独立子功能配置页。
 ///
-/// 对标手机系统设置里的单个子功能配置页：提供独立开关、当前系统配置值展示、
-/// 系统设置直达入口以及作用域/运行限制说明。
+/// 子功能开关决定「系统设置 App 侧是否显示入口/选项」以及「该功能在系统侧是否可用」；
+/// 顶栏右上角提供针对当前子功能影响作用域的智能重启按钮。
 class FeatureDetailPage extends StatelessWidget {
   const FeatureDetailPage({
     required this.controller,
@@ -41,6 +42,12 @@ class FeatureDetailPage extends StatelessWidget {
                 contentDescription: '返回',
               ),
             ),
+            actions: [
+              RestartScopeButton(
+                controller: controller,
+                scopes: feature.affectedScopes,
+              ),
+            ],
           ),
           content: (insets) => ListView(
             padding: EdgeInsets.fromLTRB(
@@ -55,11 +62,11 @@ class FeatureDetailPage extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    miuixIconByName(
-                      name: feature.iconName,
-                      fallback: feature.fallbackIcon,
-                      size: 28,
-                      tint: theme.colors.primary,
+                    HyperMenuIconBadge(
+                      iconName: feature.iconName,
+                      fallbackIcon: feature.fallbackIcon,
+                      active: module.isFeatureActive(feature.preferenceKey),
+                      size: 42,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -84,7 +91,7 @@ class FeatureDetailPage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               SettingGroupCard(
-                title: '功能控制',
+                title: '功能开关',
                 children: [
                   MiuixSwitchPreference(
                     title: '启用「${feature.title}」',
@@ -120,21 +127,12 @@ class FeatureDetailPage extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               SettingGroupCard(
-                title: '运行说明',
+                title: '生效说明',
                 children: [
                   InfoValueRow(
-                    title: '涉及作用域',
-                    value: feature.scopePackages
-                        .map(FeatureRegistry.scopeTitle)
-                        .join(' · '),
+                    title: '界面作用域',
+                    value: feature.affectedScopes.join(' · '),
                     maxValueWidth: 220,
-                  ),
-                  InfoValueRow(
-                    title: '生效方式',
-                    value: feature.requiresScopeRestartForUi
-                        ? '执行即时 · UI 需重进'
-                        : '实时生效',
-                    maxValueWidth: 160,
                   ),
                   for (final hint in feature.runtimeHints)
                     MiuixBasicComponent(
@@ -161,6 +159,8 @@ class FeatureDetailPage extends StatelessWidget {
   String _switchSummary(ModuleState module, bool featureEnabled) {
     if (!module.available) return '框架未连接，无法修改';
     if (!module.enabled) return '模块总开关已关闭，请先开启总开关';
-    return featureEnabled ? '已启用，系统侧将按配置响应' : '已停用，保留现有系统设置值';
+    return featureEnabled
+        ? '已开启：重启设置作用域后将在系统设置中显示并可用'
+        : '已关闭：重启设置作用域后系统设置中将隐藏，且功能停用';
   }
 }

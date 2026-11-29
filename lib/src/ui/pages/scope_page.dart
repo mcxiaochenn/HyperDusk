@@ -5,6 +5,7 @@ import 'package:hyperdusk/src/core/feature_registry.dart';
 import 'package:hyperdusk/src/platform/xposed_gateway.dart';
 import 'package:hyperdusk/src/ui/widgets/end_value_text.dart';
 import 'package:hyperdusk/src/ui/widgets/miuix_icon_by_name.dart';
+import 'package:hyperdusk/src/ui/widgets/restart_scope_action.dart';
 import 'package:hyperdusk/src/ui/widgets/setting_section.dart';
 import 'package:hyperdusk/src/ui/widgets/status_pill.dart';
 
@@ -41,6 +42,9 @@ class ScopePage extends StatelessWidget {
                 contentDescription: '返回',
               ),
             ),
+            actions: [
+              RestartScopeButton(controller: controller, scopes: module.scopes),
+            ],
           ),
           content: (insets) => ListView(
             padding: EdgeInsets.fromLTRB(
