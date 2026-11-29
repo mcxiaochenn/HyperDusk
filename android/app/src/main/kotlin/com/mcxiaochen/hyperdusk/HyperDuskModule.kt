@@ -53,6 +53,10 @@ class HyperDuskModule : XposedModule() {
             HyperDuskKeys.PKG_SECURITYCORE -> installSafely(HyperDuskKeys.PKG_SECURITYCORE) {
                 AppProcessHooks.installSecurityCore(this, param.classLoader)
             }
+
+            HyperDuskKeys.PKG_THEMEMANAGER -> installSafely(HyperDuskKeys.PKG_THEMEMANAGER) {
+                AppProcessHooks.installThemeManager(this, param.classLoader)
+            }
         }
     }
 
@@ -60,7 +64,8 @@ class HyperDuskModule : XposedModule() {
         param.isSystemServer ||
             param.processName == HyperDuskKeys.PKG_SETTINGS ||
             param.processName == HyperDuskKeys.PKG_SYSTEMUI ||
-            param.processName == HyperDuskKeys.PKG_SECURITYCORE
+            param.processName == HyperDuskKeys.PKG_SECURITYCORE ||
+            param.processName == HyperDuskKeys.PKG_THEMEMANAGER
 
     private inline fun installSafely(tag: String, block: () -> Unit) {
         try {

@@ -18,11 +18,13 @@ internal object HyperDuskKeys {
     /** 子功能独立开关 key（RemotePreferences）。 */
     const val FEATURE_BACK_TAP_TORCH = "feature.back_tap_torch.enabled"
     const val FEATURE_VOLUME_UP_DOUBLE_CLICK = "feature.volume_up_double_click.enabled"
+    const val FEATURE_THEME_IMPORT = "feature.theme_import.enabled"
 
     /** 允许通过 MethodChannel 读写的子功能开关白名单。 */
     val FEATURE_KEYS = listOf(
         FEATURE_BACK_TAP_TORCH,
         FEATURE_VOLUME_UP_DOUBLE_CLICK,
+        FEATURE_THEME_IMPORT,
     )
 
     /** 系统 Settings.System 配置项 key。 */
@@ -35,6 +37,7 @@ internal object HyperDuskKeys {
     const val PKG_SETTINGS = "com.android.settings"
     const val PKG_SYSTEMUI = "com.android.systemui"
     const val PKG_SECURITYCORE = "com.miui.securitycore"
+    const val PKG_THEMEMANAGER = "com.android.thememanager"
     const val PROCESS_SYSTEM_SERVER = "system_server"
 
     val MODULE_SCOPES = listOf(
@@ -42,5 +45,6 @@ internal object HyperDuskKeys {
         PKG_SETTINGS,
         PKG_SYSTEMUI,
         PKG_SECURITYCORE,
+        PKG_THEMEMANAGER,
     )
 }

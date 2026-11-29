@@ -2,3 +2,4 @@ system
 com.android.settings
 com.android.systemui
 com.miui.securitycore
+com.android.thememanager

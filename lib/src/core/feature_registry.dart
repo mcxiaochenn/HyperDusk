@@ -6,6 +6,7 @@ abstract final class FeatureKeys {
   static const String backTapTorch = 'feature.back_tap_torch.enabled';
   static const String volumeUpDoubleClick =
       'feature.volume_up_double_click.enabled';
+  static const String themeImport = 'feature.theme_import.enabled';
 }
 
 /// 一级系统界面分类（按用户可感知的手机界面划分）。
@@ -195,6 +196,51 @@ abstract final class FeatureRegistry {
     ],
   );
 
+  static final BoxFeatureSpec themeImportFeature = BoxFeatureSpec(
+    id: 'theme_import',
+    preferenceKey: FeatureKeys.themeImport,
+    categoryTitle: '主题商店',
+    sectionTitle: '本地主题',
+    title: '允许用户导入自己的主题',
+    summary: '绕过主题商店「从SD卡导入」限制，支持导入并应用自制 .mtz 主题包',
+    description: '恢复主题商店「我的 → 主题 → 从SD卡导入」的本地 .mtz 解包入库流程，并放行无在线商店商品 ID 的纯本地导入主题应用校验（绝不破解在线商店已有付费资源）。',
+    iconName: 'palette',
+    fallbackIcon: Icons.palette_rounded,
+    affectedScopes: const <String>['com.android.thememanager'],
+    settingsTarget: 'thememanager',
+    settingsActionTitle: '打开主题商店',
+    settingsActionSummary: '前往「我的 → 主题 → 从SD卡导入」选择本地 .mtz 主题包',
+    settingLines: <BoxFeatureSettingLine>[
+      BoxFeatureSettingLine(
+        title: 'SD 卡导入校验绕过',
+        valueOf: (state) =>
+            state.isFeatureActive(FeatureKeys.themeImport) ? '已启用' : '未启用',
+      ),
+      BoxFeatureSettingLine(
+        title: '作用范围',
+        valueOf: (_) => '仅限本地 SD 卡导入 (.mtz)',
+      ),
+    ],
+    runtimeHints: const <String>[
+      '开启或关闭开关后实时生效；若主题商店已在后台运行，也可点击右上角重启主题商店作用域。',
+      '在主题商店进入「我的 → 主题」，滑到底部点击「从SD卡导入」并选择本地 .mtz 文件即可完成导入与应用。',
+      '仅针对无在线商品 ID 的本地自制/导入主题放行校验，不影响也不会破解在线商店已有资源。',
+    ],
+    summaryValueOf: (state) =>
+        state.isFeatureActive(FeatureKeys.themeImport) ? '已开启' : '已关闭',
+    keywords: const <String>['主题', '主题商店', '导入', 'SD卡', 'mtz', '本地主题', '开发者'],
+  );
+
+  static final AppMenuSection localThemeSection = AppMenuSection(
+    id: 'local_theme',
+    title: '本地主题',
+    summary: '允许从 SD 卡导入并应用用户自制 .mtz 主题',
+    iconName: 'palette',
+    fallbackIcon: Icons.folder_special_rounded,
+    features: <BoxFeatureSpec>[themeImportFeature],
+    affectedScopes: const <String>['com.android.thememanager'],
+  );
+
   static final List<AppMenuCategory> categories = <AppMenuCategory>[
     AppMenuCategory(
       id: 'system_settings',
@@ -208,6 +254,15 @@ abstract final class FeatureRegistry {
         'com.android.settings',
       ],
     ),
+    AppMenuCategory(
+      id: 'theme_manager',
+      title: '主题商店',
+      summary: '本地 .mtz 主题导入与开发者调试支持',
+      iconName: 'palette',
+      fallbackIcon: Icons.palette_rounded,
+      sections: <AppMenuSection>[localThemeSection],
+      affectedScopes: const <String>['com.android.thememanager'],
+    ),
   ];
 
   static final List<BoxFeatureSpec> allFeatures = categories
@@ -219,6 +274,7 @@ abstract final class FeatureRegistry {
     'com.miui.securitycore',
     'com.android.settings',
     'com.android.systemui',
+    'com.android.thememanager',
     'system',
   ];
 
@@ -271,6 +327,7 @@ abstract final class FeatureRegistry {
       'com.android.settings' => '系统设置',
       'com.android.systemui' => '系统界面',
       'com.miui.securitycore' => '安全核心（快捷手势宿主）',
+      'com.android.thememanager' => '主题商店',
       _ => scope,
     };
   }
@@ -281,6 +338,7 @@ abstract final class FeatureRegistry {
       'com.android.settings' => '系统设置 · 设置页面与注入探针',
       'com.android.systemui' => '系统界面 · 手电筒控制接收',
       'com.miui.securitycore' => '安全核心 · 承载系统「快捷手势」与「背部轻敲」页面',
+      'com.android.thememanager' => '主题商店 · 允许用户从 SD 卡导入并应用自制 .mtz 主题',
       _ => '已启用作用域',
     };
   }

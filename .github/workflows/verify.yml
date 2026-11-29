@@ -188,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           apk_dir=build/app/outputs/flutter-apk
-          expected_scope="$(printf 'system\ncom.android.settings\ncom.android.systemui\ncom.miui.securitycore')"
+          expected_scope="$(printf 'system\ncom.android.settings\ncom.android.systemui\ncom.miui.securitycore\ncom.android.thememanager')"
 
           audit_apk() {
             local apk="$1" label="$2"

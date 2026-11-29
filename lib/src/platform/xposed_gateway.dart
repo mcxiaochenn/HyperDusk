@@ -30,6 +30,7 @@ const List<String> kModuleScopes = <String>[
   'com.android.settings',
   'com.android.systemui',
   'com.miui.securitycore',
+  'com.android.thememanager',
 ];
 
 String? _asString(Object? value) => value is String ? value : null;
@@ -165,7 +166,7 @@ abstract interface class XposedGateway {
 
   Future<RestartScopesResult> restartScopes(List<String> scopes);
 
-  /// [target] 取值：`shortcut` / `backtap` / `accessibility`。
+  /// [target] 取值：`shortcut` / `backtap` / `accessibility` / `thememanager`。
   Future<bool> openSettings(String target);
 
   Future<bool> openUrl(String url);

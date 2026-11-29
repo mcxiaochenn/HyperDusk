@@ -26,6 +26,7 @@ void main() {
     expect(find.text('模块已激活'), findsOneWidget);
     expect(find.text('LSPosed 2.2.1 · API 102'), findsOneWidget);
     expect(find.text('系统设置'), findsOneWidget);
+    expect(find.text('主题商店'), findsOneWidget);
     expect(find.text('主页'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
     expect(find.text('关于'), findsOneWidget);
@@ -116,18 +117,52 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('选择要重启的作用域'), findsOneWidget);
-    expect(find.byType(MiuixCheckboxPreference), findsNWidgets(4));
+    expect(find.byType(MiuixCheckboxPreference), findsNWidgets(5));
 
-    // 默认勾选前 3 个应用作用域（system 默认不勾选），取消其中一个后再确定
+    // 默认勾选前 4 个应用作用域（system 默认不勾选），取消其中一个后再确定
     await tester.tap(find.text('com.android.systemui'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('确定 (2)'));
+    await tester.tap(find.text('确定 (3)'));
     await tester.pumpAndSettle();
 
     expect(gateway.lastRestartScopes, <String>[
       'com.miui.securitycore',
       'com.android.settings',
+      'com.android.thememanager',
     ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('按用户界面路径导航：主题商店 → 本地主题 → 允许用户导入自己的主题并跳转', (tester) async {
+    final gateway = _FakeXposedGateway(
+      status: _connectedStatus,
+      module: _connectedModule,
+    );
+    await _pumpHome(tester, core: const _ReadyCoreGateway(), xposed: gateway);
+
+    await tester.tap(find.text('主题商店'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryPage), findsOneWidget);
+    expect(find.text('本地主题'), findsOneWidget);
+
+    await tester.tap(find.text('本地主题'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SectionPage), findsOneWidget);
+    expect(find.text('允许用户导入自己的主题'), findsOneWidget);
+
+    await tester.tap(find.text('允许用户导入自己的主题'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FeatureDetailPage), findsOneWidget);
+    expect(find.text('仅限本地 SD 卡导入 (.mtz)'), findsOneWidget);
+
+    await tester.tap(find.text('打开主题商店'));
+    await tester.pumpAndSettle();
+    expect(gateway.lastOpenedSettings, 'thememanager');
+
+    await tester.tap(find.byType(MiuixSwitchPreference));
+    await tester.pumpAndSettle();
+    expect(gateway.lastFeatureKey, FeatureKeys.themeImport);
+    expect(gateway.lastFeatureValue, isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -322,6 +357,7 @@ const _connectedModule = ModuleState(
   featureFlags: <String, bool>{
     FeatureKeys.backTapTorch: true,
     FeatureKeys.volumeUpDoubleClick: true,
+    FeatureKeys.themeImport: true,
   },
   doubleClickVolumeUp: 'turn_on_torch',
   backDoubleTap: 'launch_camera',

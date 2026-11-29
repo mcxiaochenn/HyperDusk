@@ -104,7 +104,18 @@ class MainActivity : FlutterActivity() {
         "shortcut" -> launch(securityCoreIntent(SHORTCUT_ACTIVITY)) || launch(accessibilityIntent())
         "backtap" -> launch(securityCoreIntent(BACKTAP_ACTIVITY)) || launch(accessibilityIntent())
         "accessibility" -> launch(accessibilityIntent())
+        "thememanager" -> launchThemeManager()
         else -> false
+    }
+
+    private fun launchThemeManager(): Boolean {
+        val launchIntent = packageManager.getLaunchIntentForPackage(HyperDuskKeys.PKG_THEMEMANAGER)
+        if (launchIntent != null && launch(launchIntent)) return true
+        return launch(
+            Intent().setComponent(
+                ComponentName(HyperDuskKeys.PKG_THEMEMANAGER, THEMEMANAGER_MAIN_ACTIVITY),
+            ),
+        )
     }
 
     private fun openUrl(url: String?): Boolean {
@@ -129,5 +140,6 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val SHORTCUT_ACTIVITY = "com.miui.miinput.gesture.GestureShortcutActivity"
         const val BACKTAP_ACTIVITY = "com.miui.miinput.gesture.backtap.BackTapSettingsActivity"
+        const val THEMEMANAGER_MAIN_ACTIVITY = "com.android.thememanager.ThemeResourceTabActivity"
     }
 }

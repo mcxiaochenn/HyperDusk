@@ -30,16 +30,23 @@
 adb shell settings get system hyperdusk_double_click_volume_up
 ```
 
+### 主题商店 → 允许用户导入自己的主题
+
+- 位置：主题商店 → 我的 → 主题 → 「从SD卡导入」。
+- 恢复主题商店从 SD 卡选择 `.mtz` 文件后的本地解包入库流程（修复官方在 `LocalThemeFragment#onActivityResult` 中将 `ImportResourceTask` 的请求码硬编码为 `0` 导致跳过 `ThemeImportManager` 的限制）。
+- 仅对**无在线商品 ID（`onlineId` / `productId` 为空且定价为 0）的纯本地 SD 卡导入主题**放行应用时的本地校验，方便个人开发者导入调试自制 `.mtz` 主题；**绝不破解或干预在线商店已有主题（含付费主题）的购买与版权校验**。
+
 ## 安装
 
 前提：HyperOS 4.0 / Android 17 真机 + 实现了 libxposed API 102 的框架（LSPosed 2.x / Vector 2.2 等），且框架支持 `system_server` 注入（`PROP_CAP_SYSTEM`）。
 
 1. 从 [Releases](https://github.com/mcxiaochenn/HyperDusk/releases) 下载 `app-release.apk` 安装。release 使用固定签名，后续版本可直接覆盖升级。
-2. 在 LSPosed / Vector 里启用 HyperDusk。作用域由模块固定为四项，不需要也不能手动增删：
+2. 在 LSPosed / Vector 里启用 HyperDusk。作用域由模块固定为五项，不需要也不能手动增删：
    - `system`（`system_server`，手势执行）
    - `com.android.settings`（注入探针）
    - `com.android.systemui`（手电筒广播接收）
    - `com.miui.securitycore`（快捷手势页注入）
+   - `com.android.thememanager`（主题商店本地 `.mtz` 导入校验绕过）
 3. 重启手机，让 `system_server` 与 `com.miui.securitycore` 重新注入。
 4. 打开系统设置里的对应入口配置手势。
 
@@ -122,6 +129,7 @@ android/app/src/main/kotlin/com/mcxiaochen/hyperdusk/
     core/                   通用 Hook 工具、反射封装与普通进程分发
     systemserver/           system_server：背部轻敲手电筒与双击音量上键执行
     securitycore/           securitycore：快捷手势页注入、双击电源键页复用与背部轻敲选项注入
+    thememanager/           thememanager：允许用户从 SD 卡导入并应用自制 .mtz 主题
 tools/icon/generate_icon.py 图标生成脚本（Pillow，产物为自适应图标三层）
 ```
 

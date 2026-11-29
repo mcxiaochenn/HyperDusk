@@ -3,6 +3,7 @@ package com.mcxiaochen.hyperdusk.hook.core
 import android.util.Log
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
 import com.mcxiaochen.hyperdusk.hook.securitycore.SecurityCoreHooks
+import com.mcxiaochen.hyperdusk.hook.thememanager.ThemeManagerHooks
 import io.github.libxposed.api.XposedModule
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -10,7 +11,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 普通应用进程 Hook 分发器。
  *
  * - `com.android.settings` / `com.android.systemui`：注入探针，记录进程活跃日志并为后续模块功能预留入口；
- * - `com.miui.securitycore`：快捷手势与背部轻敲 UI 注入。
+ * - `com.miui.securitycore`：快捷手势与背部轻敲 UI 注入；
+ * - `com.android.thememanager`：主题商店允许用户从 SD 卡导入并应用自己的主题。
  */
 internal object AppProcessHooks {
 
@@ -26,6 +28,10 @@ internal object AppProcessHooks {
 
     fun installSecurityCore(module: XposedModule, classLoader: ClassLoader) {
         SecurityCoreHooks.install(module, classLoader)
+    }
+
+    fun installThemeManager(module: XposedModule, classLoader: ClassLoader) {
+        ThemeManagerHooks.install(module, classLoader)
     }
 
     private fun installInjectionSmokeHook(
