@@ -169,6 +169,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MiuixFloatingNavigationBar), findsOneWidget);
 
+    final navRect = tester.getRect(find.byType(MiuixFloatingNavigationBar));
+    final screenWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final screenHeight =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(navRect.height, lessThan(140));
+    expect(navRect.bottom, closeTo(screenHeight, 1.0));
+    expect(navRect.top, greaterThan(screenHeight / 2));
+    expect(navRect.center.dx, closeTo(screenWidth / 2, 1.0));
+
     await tester.tap(find.byType(MiuixFloatingNavigationBarItem).at(2));
     await tester.pumpAndSettle();
     expect(find.byType(AboutPage), findsOneWidget);

@@ -110,20 +110,23 @@ class _RootShellPageState extends State<RootShellPage> {
   }
 
   Widget _buildFloatingNavBar() {
-    return MiuixFloatingNavigationBar(
-      children: [
-        for (var i = 0; i < _tabs.length; i++)
-          MiuixFloatingNavigationBarItem(
-            selected: _currentIndex == i,
-            onPressed: () => _selectTab(i),
-            icon: miuixIconByName(
-              name: _tabs[i].icon,
-              fallback: _tabs[i].fallback,
-              size: 24,
+    return UnconstrainedBox(
+      constrainedAxis: Axis.horizontal,
+      child: MiuixFloatingNavigationBar(
+        children: [
+          for (var i = 0; i < _tabs.length; i++)
+            MiuixFloatingNavigationBarItem(
+              selected: _currentIndex == i,
+              onPressed: () => _selectTab(i),
+              icon: miuixIconByName(
+                name: _tabs[i].icon,
+                fallback: _tabs[i].fallback,
+                size: 24,
+              ),
+              label: _tabs[i].label,
             ),
-            label: _tabs[i].label,
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

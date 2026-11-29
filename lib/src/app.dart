@@ -50,7 +50,7 @@ class _HyperDuskAppState extends State<HyperDuskApp> {
                   alignment: Alignment.bottomCenter,
                   child: SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.only(bottom: 84),
+                      padding: const EdgeInsets.only(bottom: 112),
                       child: MiuixSnackbarHost(state: _snackbarHostState),
                     ),
                   ),
