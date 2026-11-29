@@ -17,6 +17,7 @@ import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys;
 import com.mcxiaochen.hyperdusk.dashboard.SettingsPreferenceFragment;
 import com.mcxiaochen.hyperdusk.ui.HomePageActivity;
+import com.mcxiaochen.hyperdusk.ui.Refreshable;
 import com.mcxiaochen.hyperdusk.utils.AppIntents;
 import com.mcxiaochen.hyperdusk.utils.RootShell;
 
@@ -26,7 +27,7 @@ import java.util.List;
 import fan.appcompat.app.AlertDialog;
 
 /** 设置标签：模块状态、界面偏好、作用域重启与系统入口。 */
-public class SettingsFragment extends SettingsPreferenceFragment implements Preference.OnPreferenceClickListener {
+public class SettingsFragment extends SettingsPreferenceFragment implements Preference.OnPreferenceClickListener, Refreshable {
 
     @Override
     public int getPreferenceScreenResId() {
@@ -44,6 +45,11 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
     private void bind(String key) {
         Preference preference = findPreference(key);
         if (preference != null) preference.setOnPreferenceClickListener(this);
+    }
+
+    @Override
+    public void refreshStatus() {
+        updateStatus();
     }
 
     @Override

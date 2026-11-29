@@ -11,6 +11,8 @@ package com.mcxiaochen.hyperdusk;
 
 import android.util.Log;
 
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
 
 import io.github.libxposed.service.XposedService;
@@ -24,6 +26,7 @@ public class Application extends fan.app.Application implements XposedServiceHel
     private static final String TAG = "HyperDusk";
     private static volatile XposedService sService;
     private static volatile String sBindError;
+    private static final CopyOnWriteArrayList<Runnable> sStatusListeners = new CopyOnWriteArrayList<>();
 
     @Override
     public void onCreate() {
@@ -38,10 +41,28 @@ public class Application extends fan.app.Application implements XposedServiceHel
         }
     }
 
+    public static void addStatusListener(Runnable listener) {
+        if (listener != null) sStatusListeners.addIfAbsent(listener);
+    }
+
+    public static void removeStatusListener(Runnable listener) {
+        sStatusListeners.remove(listener);
+    }
+
+    private static void notifyStatusChanged() {
+        for (Runnable listener : sStatusListeners) {
+            try {
+                listener.run();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     @Override
     public void onServiceBind(XposedService service) {
         Log.i(TAG, "XposedService bound: " + service);
         sService = service;
+        notifyStatusChanged();
         try {
             PrefsBridge.setRemotePrefs(service.getRemotePreferences(PrefsBridge.REMOTE_PREFS_GROUP));
         } catch (Throwable ignored) {
@@ -54,6 +75,7 @@ public class Application extends fan.app.Application implements XposedServiceHel
         Log.w(TAG, "XposedService died: " + service);
         sService = null;
         PrefsBridge.setRemotePrefs(null);
+        notifyStatusChanged();
     }
 
     public static boolean isFrameworkConnected() {

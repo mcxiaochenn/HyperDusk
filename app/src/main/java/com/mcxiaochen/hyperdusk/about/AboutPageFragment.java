@@ -12,10 +12,11 @@ import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.BuildConfig;
 import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.dashboard.SettingsPreferenceFragment;
+import com.mcxiaochen.hyperdusk.ui.Refreshable;
 import com.mcxiaochen.hyperdusk.utils.AppIntents;
 
 /** 关于标签：版本、模块信息、上游署名与项目链接。 */
-public class AboutPageFragment extends SettingsPreferenceFragment implements Preference.OnPreferenceClickListener {
+public class AboutPageFragment extends SettingsPreferenceFragment implements Preference.OnPreferenceClickListener, Refreshable {
 
     private static final String PROJECT_HOME = "https://github.com/mcxiaochenn/HyperDusk";
     private static final String PROJECT_ISSUES = PROJECT_HOME + "/issues";
@@ -38,6 +39,11 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
     private void bind(String key) {
         Preference preference = findPreference(key);
         if (preference != null) preference.setOnPreferenceClickListener(this);
+    }
+
+    @Override
+    public void refreshStatus() {
+        onResume();
     }
 
     @Override

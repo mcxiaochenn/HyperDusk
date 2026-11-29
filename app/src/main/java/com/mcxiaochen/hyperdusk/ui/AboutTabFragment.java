@@ -42,4 +42,7 @@ public class AboutTabFragment extends Fragment {
             .replace(R.id.prefs_container, new AboutPageFragment())
             .commit();
     }
+    public void refreshChildStatus() {
+        ChildStatusBridge.refresh(this);
+    }
 }

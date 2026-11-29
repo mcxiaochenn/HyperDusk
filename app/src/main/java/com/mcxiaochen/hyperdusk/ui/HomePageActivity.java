@@ -14,8 +14,11 @@ import android.os.Bundle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.preference.Preference;
+import androidx.fragment.app.Fragment;
+
 import androidx.preference.PreferenceFragmentCompat;
 
+import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
 import com.mcxiaochen.hyperdusk.home.SubSettingLauncher;
@@ -88,6 +91,29 @@ public class HomePageActivity extends AppCompatActivity
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         if (mViewPager != null) outState.putInt(STATE_CURRENT_PAGE, mViewPager.getCurrentItem());
+    }
+
+    private final Runnable mStatusRefresh = this::refreshCurrentTab;
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Application.addStatusListener(mStatusRefresh);
+        refreshCurrentTab();
+    }
+
+    @Override
+    protected void onStop() {
+        Application.removeStatusListener(mStatusRefresh);
+        super.onStop();
+    }
+
+    private void refreshCurrentTab() {
+        if (mViewPager == null || mContentAdapter == null) return;
+        Fragment fragment = mContentAdapter.getFragment(mViewPager.getCurrentItem());
+        if (fragment instanceof HomeTabFragment) ((HomeTabFragment) fragment).refreshChildStatus();
+        else if (fragment instanceof AboutTabFragment) ((AboutTabFragment) fragment).refreshChildStatus();
+        else if (fragment instanceof SettingsPageFragment) ((SettingsPageFragment) fragment).refreshChildStatus();
     }
 
     public SwitchManager getSwitchManager() {

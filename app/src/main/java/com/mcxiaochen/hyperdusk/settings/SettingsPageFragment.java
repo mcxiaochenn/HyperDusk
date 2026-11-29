@@ -10,6 +10,8 @@ import androidx.annotation.Nullable;
 
 import com.mcxiaochen.hyperdusk.R;
 
+import com.mcxiaochen.hyperdusk.ui.ChildStatusBridge;
+
 import fan.appcompat.app.Fragment;
 
 public class SettingsPageFragment extends Fragment {
@@ -33,5 +35,8 @@ public class SettingsPageFragment extends Fragment {
             .beginTransaction()
             .replace(R.id.prefs_container, new SettingsFragment())
             .commit();
+    }
+    public void refreshChildStatus() {
+        ChildStatusBridge.refresh(this);
     }
 }

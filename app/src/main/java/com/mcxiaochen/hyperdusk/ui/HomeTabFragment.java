@@ -42,4 +42,7 @@ public class HomeTabFragment extends Fragment {
             .replace(R.id.prefs_container, new HomePageFragment())
             .commit();
     }
+    public void refreshChildStatus() {
+        ChildStatusBridge.refresh(this);
+    }
 }
