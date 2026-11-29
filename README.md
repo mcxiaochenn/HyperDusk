@@ -34,7 +34,7 @@ adb shell settings get system hyperdusk_double_click_volume_up
 
 - 位置：主题商店 → 我的 → 主题 → 「从SD卡导入」。
 - 恢复主题商店从 SD 卡选择 `.mtz` 文件后的本地解包入库流程（修复官方在 `LocalThemeFragment#onActivityResult` 中将 `ImportResourceTask` 的请求码硬编码为 `0` 导致跳过 `ThemeImportManager` 的限制）。
-- 仅对**无在线商品 ID（`onlineId` / `productId` 为空且定价为 0）的纯本地 SD 卡导入主题**放行应用时的本地校验，方便个人开发者导入调试自制 `.mtz` 主题；**绝不破解或干预在线商店已有主题（含付费主题）的购买与版权校验**。
+- 仅对**无在线商品 ID（`onlineId` / `productId` / `downloadUrl` 为空且定价为 0，并带本地 `localId` 或本地内容路径）的纯本地 SD 卡导入主题**放行应用前的本地 DRM 校验，避免因空 `productId` 继续向服务器请求 `downloadRights` 而报 `downloadRight|402`；方便个人开发者导入调试自制 `.mtz` 主题。**绝不破解或干预在线商店已有主题（含付费主题）的购买与版权校验**。
 
 ## 安装
 

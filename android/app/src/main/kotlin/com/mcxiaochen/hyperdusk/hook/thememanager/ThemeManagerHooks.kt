@@ -32,9 +32,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  *    其 `Resource#getOnlineId()` 与 `Resource#getProductId()` 均为空，且无在线商店价格与服务器下发的 `.mra` 授权文件。
  *    当用户在本地主题详情页点击「应用」时，`OnlineResourceDetailPresenter` 会调用
  *    `DrmService` 的本地校验方法 `(Resource) -> DrmManager$DrmResult`；若未通过则尝试用空的 `productId`
- *    向服务器请求 `downloadRights`，导致报错无法应用。
- *    通过仅对「无 `onlineId`、无 `productId` 且价格为 0 的纯本地 SD 卡导入资源」放行本地校验，
+ *    向服务器请求 `downloadRights`，服务器返回 402 后界面显示
+ *    「服务暂不可用，请稍候再试 error: downloadRight|402」。
+ *    通过仅对「无 `onlineId`、无 `productId`、无 `downloadUrl` 且价格为 0，并且存在本地
+ *    `localId`/`contentPath`/`metaPath`/`filePath` 的纯本地 SD 卡导入资源」放行本地校验，
  *    既允许开发者/用户应用自己导入的 `.mtz` 主题，又完全保留在线商店已有主题（含付费主题）的原始购买与 DRM 校验逻辑。
+ *
+ * 注意：本地导入资源在 `ThemeImportService` 入库后只保证有 `localId` 与 `contentPath`，
+ * `metaPath` 在 `Resource` 对象上通常为 `null`（`ResourceResolver#getMetaPath()` 才会按 localId
+ * 计算路径）。早期实现只检查 `metaPath`/`filePath`，导致本地主题被误判为在线资源而继续请求
+ * `downloadRights`，因此这里必须以 `localId` 作为本地身份的主判据。
  */
 internal object ThemeManagerHooks {
 
@@ -55,6 +62,7 @@ internal object ThemeManagerHooks {
 
     private val loggedImportFix = AtomicBoolean(false)
     private val loggedLocalApplyPass = AtomicBoolean(false)
+    private val loggedUnrecognizedApply = AtomicBoolean(false)
 
     fun install(module: XposedModule, classLoader: ClassLoader) {
         module.log(Log.INFO, TAG, "installing thememanager local SD-card import hooks")
@@ -186,6 +194,23 @@ internal object ThemeManagerHooks {
                         }
                         return@hookMethod drmSuccess
                     }
+                    if (loggedUnrecognizedApply.compareAndSet(false, true)) {
+                        val onlineIdPresent = hasText(resource, "getOnlineId")
+                        val productIdPresent = hasText(resource, "getProductId")
+                        val downloadUrlPresent = hasText(resource, "getDownloadUrl")
+                        val localIdPresent = hasText(resource, "getLocalId")
+                        val contentPathPresent = hasText(resource, "getContentPath")
+                        val metaPathPresent = hasText(resource, "getMetaPath")
+                        module.log(
+                            Log.WARN,
+                            TAG,
+                            "theme DRM check failed; resource not recognized as SD-card import " +
+                                "(onlineId=$onlineIdPresent, productId=$productIdPresent, " +
+                                "downloadUrl=$downloadUrlPresent, localId=$localIdPresent, " +
+                                "contentPath=$contentPathPresent, metaPath=$metaPathPresent, " +
+                                "result=$originalResult)",
+                        )
+                    }
                 }
             } catch (t: Throwable) {
                 module.log(Log.WARN, TAG, "thememanager local imported resource check failed", t)
@@ -203,28 +228,31 @@ internal object ThemeManagerHooks {
      * 严格判定该 `Resource` 是否为用户通过 SD 卡本地导入的自制 `.mtz` 资源：
      * - 必须没有在线商店 `onlineId`、`productId`、`downloadUrl`；
      * - 必须没有在线定价（`productPrice <= 0` 且 `originPrice <= 0`）；
-     * - 必须存在本地元数据路径（`metaPath` 非空）。
+     * - 必须存在本地标识：`localId`、`contentPath`、`metaPath` 或旧版 `filePath` 至少一个非空。
+     *
+     * 本地导入资源入库后 `metaPath` 通常为空，只有 `localId` 与 `contentPath` 可靠；
+     * 若只检查 `metaPath`，会把合法本地主题误判为在线资源，继续请求 `downloadRights` 并触发 402。
      *
      * 任何来自主题商店在线目录的资源（含付费/在线试用主题）均带有 `onlineId` / `productId` / 定价信息，
      * 此函数会返回 `false`，绝不绕过在线商店资源的购买与版权校验。
      */
     private fun isStrictlyLocalSdCardImportedResource(resource: Any?): Boolean {
         if (resource == null) return false
-        val onlineId = (ScReflect.call(resource, listOf("getOnlineId")) as? String)?.trim()
-        if (!onlineId.isNullOrEmpty()) return false
-
-        val productId = (ScReflect.call(resource, listOf("getProductId")) as? String)?.trim()
-        if (!productId.isNullOrEmpty()) return false
-
-        val downloadUrl = (ScReflect.call(resource, listOf("getDownloadUrl")) as? String)?.trim()
-        if (!downloadUrl.isNullOrEmpty()) return false
+        if (hasText(resource, "getOnlineId")) return false
+        if (hasText(resource, "getProductId")) return false
+        if (hasText(resource, "getDownloadUrl")) return false
 
         val productPrice = (ScReflect.call(resource, listOf("getProductPrice")) as? Number)?.toInt() ?: 0
         val originPrice = (ScReflect.call(resource, listOf("getOriginPrice")) as? Number)?.toInt() ?: 0
         if (productPrice > 0 || originPrice > 0) return false
 
-        val metaPath = (ScReflect.call(resource, listOf("getMetaPath")) as? String)?.trim()
-        val filePath = (ScReflect.call(resource, listOf("getFilePath")) as? String)?.trim()
-        return !metaPath.isNullOrEmpty() || !filePath.isNullOrEmpty()
+        return hasText(resource, "getLocalId") ||
+            hasText(resource, "getContentPath") ||
+            hasText(resource, "getMetaPath") ||
+            hasText(resource, "getFilePath")
     }
+
+    /** 读取无参 getter，返回去空白后的字符串是否非空；方法不存在或抛异常时按空处理。 */
+    private fun hasText(target: Any?, methodName: String): Boolean =
+        !((ScReflect.call(target, listOf(methodName)) as? String)?.trim().isNullOrEmpty())
 }
