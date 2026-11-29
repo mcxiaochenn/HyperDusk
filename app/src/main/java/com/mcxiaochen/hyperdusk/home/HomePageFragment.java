@@ -150,7 +150,7 @@ public class HomePageFragment extends BasePreferenceFragment {
         Context context = getSafeContext();
         if (context == null || mListView == null || mHeaders == null) return;
 
-        mHeaderAdapter = new HeaderAdapter(this, mHeaders);
+        mHeaderAdapter = new HomeHeaderAdapter(this, mHeaders);
         mHeaderAdapter.setHasStableIds(true);
         mProxyAdapter = new ProxyHeaderViewAdapter(mHeaderAdapter);
 
