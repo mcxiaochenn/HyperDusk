@@ -73,4 +73,5 @@ include(
     ":library:common",
     ":library:core",
     ":library:libhook",
+    ":library:provision",
 )

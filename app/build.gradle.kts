@@ -144,6 +144,7 @@ dependencies {
     implementation(projects.library.common)
     // Hook implementation is packaged into the APK; the app process never loads it.
     implementation(projects.library.libhook)
+    implementation(projects.library.provision)
 
     api(libs.room.runtime)
     api(libs.room.ktx)
