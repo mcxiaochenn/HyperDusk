@@ -85,6 +85,14 @@ public class HomePageActivity extends AppCompatActivity
             boolean isFloating = PrefsBridge.getBoolean(PREF_FLOAT_NAV, false);
             mSwitchManager.setFloatingStyle(isFloating);
         }
+        Application.addStatusListener(mStatusRefresh);
+        refreshCurrentTab();
+    }
+
+    @Override
+    protected void onPause() {
+        Application.removeStatusListener(mStatusRefresh);
+        super.onPause();
     }
 
     @Override
@@ -94,19 +102,6 @@ public class HomePageActivity extends AppCompatActivity
     }
 
     private final Runnable mStatusRefresh = this::refreshCurrentTab;
-
-    @Override
-    protected void onStart() {
-        super.onStart();
-        Application.addStatusListener(mStatusRefresh);
-        refreshCurrentTab();
-    }
-
-    @Override
-    protected void onStop() {
-        Application.removeStatusListener(mStatusRefresh);
-        super.onStop();
-    }
 
     private void refreshCurrentTab() {
         if (mViewPager == null || mContentAdapter == null) return;
