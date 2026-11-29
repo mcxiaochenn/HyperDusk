@@ -17,9 +17,7 @@ import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 
 import com.mcxiaochen.hyperdusk.R;
-import com.mcxiaochen.hyperdusk.about.AboutPageFragment;
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
-import com.mcxiaochen.hyperdusk.home.HomePageFragment;
 import com.mcxiaochen.hyperdusk.home.SubSettingLauncher;
 import com.mcxiaochen.hyperdusk.home.adapter.HomeContentAdapter;
 import com.mcxiaochen.hyperdusk.home.widget.NavigationStyle;
@@ -63,9 +61,9 @@ public class HomePageActivity extends AppCompatActivity
 
     private void rebuildContentPages() {
         mContentAdapter = new HomeContentAdapter(this);
-        mContentAdapter.addFragment(new HomePageFragment());
+        mContentAdapter.addFragment(new HomeTabFragment());
         mContentAdapter.addFragment(new SettingsPageFragment());
-        mContentAdapter.addFragment(new AboutPageFragment());
+        mContentAdapter.addFragment(new AboutTabFragment());
         mViewPager.setAdapter(mContentAdapter);
         mViewPager.setOffscreenPageLimit(3);
     }
