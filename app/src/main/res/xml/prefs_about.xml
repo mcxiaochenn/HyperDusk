@@ -33,6 +33,10 @@
         <Preference
             android:key="pref_about_issues"
             android:title="问题反馈" />
+        <Preference
+            android:key="pref_about_license"
+            android:summary="上游与第三方组件许可"
+            android:title="开源许可" />
     </PreferenceCategory>
     <PreferenceCategory android:title="上游">
         <Preference

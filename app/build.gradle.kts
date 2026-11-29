@@ -118,11 +118,7 @@ android {
 
 afterEvaluate {
     base {
-        val buildTypeName = gradle.startParameter.taskNames
-            .firstOrNull { it.contains("assemble", ignoreCase = true) }
-            ?.substringAfterLast(":")
-            ?.replace("assemble", "", ignoreCase = true)
-            ?.lowercase() ?: "debug"
+        val buildTypeName = if (gradle.startParameter.taskNames.any { it.contains("assembleRelease", ignoreCase = true) }) "release" else "debug"
         archivesName.set("$apkId-${android.defaultConfig.versionName}-$buildTypeName")
     }
 }

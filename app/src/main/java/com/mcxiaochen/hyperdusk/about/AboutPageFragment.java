@@ -33,6 +33,7 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
         bind("pref_about_project");
         bind("pref_about_issues");
         bind("pref_about_upstream");
+        bind("pref_about_license");
     }
 
     private void bind(String key) {
@@ -71,6 +72,8 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
                 return AppIntents.openUrl(requireContext(), PROJECT_ISSUES);
             case "pref_about_upstream":
                 return AppIntents.openUrl(requireContext(), UPSTREAM);
+            case "pref_about_license":
+                return AppIntents.openUrl(requireContext(), PROJECT_HOME + "/blob/main/THIRD_PARTY_NOTICES.md");
             default:
                 return false;
         }
