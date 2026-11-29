@@ -17,6 +17,7 @@ import androidx.preference.Preference;
 import androidx.fragment.app.Fragment;
 
 import androidx.preference.PreferenceFragmentCompat;
+import androidx.viewpager.widget.ViewPagerCompat;
 
 import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.R;
@@ -60,6 +61,20 @@ public class HomePageActivity extends AppCompatActivity
         mViewPager = findViewById(R.id.vp_fragments);
         rebuildContentPages();
         new SwitchMediator(mSwitchManager, mViewPager, true).attach();
+        mViewPager.addOnPageChangeListener(new ViewPagerCompat.OnPageChangeListener() {
+            @Override
+            public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
+            }
+
+            @Override
+            public void onPageSelected(int position) {
+                refreshCurrentTab();
+            }
+
+            @Override
+            public void onPageScrollStateChanged(int state) {
+            }
+        });
     }
 
     private void rebuildContentPages() {

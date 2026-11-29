@@ -10,10 +10,12 @@
         <Preference
             android:key="pref_framework_status"
             android:selectable="false"
+            android:clickable="false"
             android:title="框架连接" />
         <Preference
             android:key="pref_active_features"
             android:selectable="false"
+            android:clickable="false"
             android:title="已开启子功能" />
         <Preference
             android:key="pref_restart_scopes"
