@@ -4,92 +4,179 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hyperdusk/src/app.dart';
 import 'package:hyperdusk/src/core/app_controller.dart';
 import 'package:hyperdusk/src/core/core_gateway.dart';
+import 'package:hyperdusk/src/core/feature_registry.dart';
 import 'package:hyperdusk/src/platform/xposed_gateway.dart';
-import 'package:hyperdusk/src/ui/about_page.dart';
 import 'package:hyperdusk/src/ui/format/action_label.dart';
+import 'package:hyperdusk/src/ui/pages/about_page.dart';
+import 'package:hyperdusk/src/ui/pages/category_page.dart';
+import 'package:hyperdusk/src/ui/pages/feature_detail_page.dart';
+import 'package:hyperdusk/src/ui/pages/scope_page.dart';
 
 void main() {
-  testWidgets('就绪状态展示框架连接、动作名与四个作用域', (tester) async {
-    await _pumpHome(
-      tester,
-      core: const _ReadyCoreGateway(),
-      xposed: const _FakeXposedGateway(
-        status: _connectedStatus,
-        module: _connectedModule,
-      ),
+  testWidgets('首页展示框架状态、五大系统分类与模块管理入口', (tester) async {
+    final gateway = _FakeXposedGateway(
+      status: _connectedStatus,
+      module: _connectedModule,
     );
+    await _pumpHome(tester, core: const _ReadyCoreGateway(), xposed: gateway);
 
     expect(find.text('已连接'), findsOneWidget);
     expect(find.text('LSPosed 2.2.1 · API 102'), findsOneWidget);
+    for (final title in [
+      '系统框架',
+      '安全核心与快捷手势',
+      '系统界面',
+      '系统设置',
+      '系统桌面与更多应用',
+      '模块设置',
+      '作用域与状态',
+      '关于 HyperDusk',
+    ]) {
+      expect(find.text(title), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('多级菜单导航：进入背部轻敲详情页并切换独立子开关', (tester) async {
+    final gateway = _FakeXposedGateway(
+      status: _connectedStatus,
+      module: _connectedModule,
+    );
+    await _pumpHome(tester, core: const _ReadyCoreGateway(), xposed: gateway);
+
+    await tester.tap(find.text('安全核心与快捷手势'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CategoryPage), findsOneWidget);
+    expect(find.text('双击音量上键'), findsOneWidget);
+    expect(find.text('背部轻敲 · 手电筒'), findsOneWidget);
+
+    await tester.tap(find.text('背部轻敲 · 手电筒'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FeatureDetailPage), findsOneWidget);
+    expect(find.text('轻敲两下'), findsOneWidget);
+    expect(find.text('相机'), findsOneWidget);
+    expect(find.text('轻敲三下'), findsOneWidget);
+    expect(find.text('截屏'), findsOneWidget);
+
+    final switchPref = tester.widget<MiuixSwitchPreference>(
+      find.byType(MiuixSwitchPreference),
+    );
+    expect(switchPref.enabled, isTrue);
+    expect(switchPref.value, isTrue);
+
+    await tester.tap(find.byType(MiuixSwitchPreference));
+    await tester.pumpAndSettle();
+    expect(gateway.lastFeatureKey, FeatureKeys.backTapTorch);
+    expect(gateway.lastFeatureValue, isFalse);
+
+    final updatedSwitch = tester.widget<MiuixSwitchPreference>(
+      find.byType(MiuixSwitchPreference),
+    );
+    expect(updatedSwitch.value, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('多级菜单导航：双击音量上键详情页支持直达系统设置', (tester) async {
+    final gateway = _FakeXposedGateway(
+      status: _connectedStatus,
+      module: _connectedModule,
+    );
+    await _pumpHome(tester, core: const _ReadyCoreGateway(), xposed: gateway);
+
+    await tester.tap(find.text('安全核心与快捷手势'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('双击音量上键'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前绑定动作'), findsOneWidget);
     expect(find.text('手电筒'), findsOneWidget);
-    // 行尾只显示双击动作，三击不再拼在行尾（避免 miuix endActions 槽位溢出）。
-    expect(find.text('双击 · 相机'), findsOneWidget);
+
+    await tester.tap(find.text('配置双击音量上键动作'));
+    await tester.pumpAndSettle();
+    expect(gateway.lastOpenedSettings, 'shortcut');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('首页全局搜索可过滤子功能并直达详情页', (tester) async {
+    final gateway = _FakeXposedGateway(
+      status: _connectedStatus,
+      module: _connectedModule,
+    );
+    await _pumpHome(tester, core: const _ReadyCoreGateway(), xposed: gateway);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '音量');
+    await tester.pumpAndSettle();
+
+    expect(find.text('匹配子功能'), findsOneWidget);
+    await tester.tap(find.text('双击音量上键').first);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FeatureDetailPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('框架未连接时禁用开关但保留系统设置值展示', (tester) async {
+    final gateway = _FakeXposedGateway(
+      status: _unavailableStatus,
+      module: _unavailableModule,
+    );
+    await _pumpHome(tester, core: const _ReadyCoreGateway(), xposed: gateway);
+
+    expect(find.text('未连接'), findsOneWidget);
+    expect(find.text('框架未连接，无法修改'), findsOneWidget);
+    final homeSwitch = tester.widget<MiuixSwitchPreference>(
+      find.byType(MiuixSwitchPreference),
+    );
+    expect(homeSwitch.enabled, isFalse);
+    expect(homeSwitch.value, isFalse);
+
+    await tester.tap(find.text('安全核心与快捷手势'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('双击音量上键'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('相机'), findsOneWidget);
+    final detailSwitch = tester.widget<MiuixSwitchPreference>(
+      find.byType(MiuixSwitchPreference),
+    );
+    expect(detailSwitch.enabled, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Rust 初始化失败展示重试按钮，且作用域与菜单仍可用', (tester) async {
+    final gateway = _FakeXposedGateway(
+      status: _connectedStatus,
+      module: _connectedModule,
+    );
+    await _pumpHome(tester, core: const _FailingCoreGateway(), xposed: gateway);
+
+    expect(find.text('Rust 核心初始化失败'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    await tester.tap(find.text('作用域与状态'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScopePage), findsOneWidget);
     for (final title in ['系统框架', '系统设置', '系统界面', '安全核心']) {
       expect(find.text(title), findsOneWidget);
     }
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('框架未连接时开关禁用但设置值照常展示', (tester) async {
-    await _pumpHome(
-      tester,
-      core: const _ReadyCoreGateway(),
-      xposed: const _FakeXposedGateway(
-        status: _unavailableStatus,
-        module: _unavailableModule,
-      ),
-    );
-
-    expect(find.text('未连接'), findsOneWidget);
-    expect(find.text('框架未连接，无法修改'), findsOneWidget);
-    // 框架断开不影响 Settings.System 的值展示。
-    expect(find.text('相机'), findsOneWidget);
-
-    final preference = tester.widget<MiuixSwitchPreference>(
-      find.byType(MiuixSwitchPreference),
-    );
-    expect(preference.enabled, isFalse);
-    expect(preference.value, isFalse);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Rust 初始化失败展示重试按钮且其余区块可用', (tester) async {
-    await _pumpHome(
-      tester,
-      core: const _FailingCoreGateway(),
-      xposed: const _FakeXposedGateway(
-        status: _connectedStatus,
-        module: _connectedModule,
-      ),
-    );
-
-    expect(find.text('Rust 核心初始化失败'), findsOneWidget);
-    expect(find.text('重试'), findsOneWidget);
-    // Rust 失败只替换状态卡，手势/作用域/关于仍按模块状态渲染。
-    expect(find.text('手电筒'), findsOneWidget);
-    expect(find.text('系统框架'), findsOneWidget);
-    expect(find.text('关于 HyperDusk'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('关于页展示版本、包名与许可证入口', (tester) async {
-    await _pumpHome(
-      tester,
-      core: const _ReadyCoreGateway(),
-      xposed: const _FakeXposedGateway(
-        status: _connectedStatus,
-        module: _connectedModule,
-      ),
+    final gateway = _FakeXposedGateway(
+      status: _connectedStatus,
+      module: _connectedModule,
     );
+    await _pumpHome(tester, core: const _ReadyCoreGateway(), xposed: gateway);
 
     await tester.tap(find.text('关于 HyperDusk'));
     await tester.pumpAndSettle();
 
-    // 版本号在「版本」与「Rust 核心」两行都出现（两者都是 0.0.1），所以用 findsWidgets。
     expect(find.text('0.0.1'), findsWidgets);
     expect(find.text('com.mcxiaochen.hyperdusk'), findsOneWidget);
 
-    // 许可证入口在「项目」卡片里，需要滚动到可视区域再断言（规格 §6.4）。
     final aboutScrollable = find.descendant(
       of: find.byType(AboutPage),
       matching: find.byType(Scrollable),
@@ -123,17 +210,23 @@ void main() {
     });
   });
 
-  group('ModuleState 解析', () {
-    test('缺失字段按降级值填充', () {
+  group('ModuleState 与 FeatureRegistry', () {
+    test('缺失字段按降级值填充，且正确解析 features map', () {
       final state = ModuleState.fromMap(<String, Object?>{
         'available': true,
-        'enabled': false,
+        'enabled': true,
+        'features': <String, Object?>{
+          FeatureKeys.backTapTorch: false,
+          FeatureKeys.volumeUpDoubleClick: true,
+          'invalid': 'ignored',
+        },
       });
       expect(state.available, isTrue);
-      expect(state.enabled, isFalse);
-      expect(state.doubleClickVolumeUp, isNull);
+      expect(state.enabled, isTrue);
+      expect(state.isFeatureEnabled(FeatureKeys.backTapTorch), isFalse);
+      expect(state.isFeatureActive(FeatureKeys.backTapTorch), isFalse);
+      expect(state.isFeatureActive(FeatureKeys.volumeUpDoubleClick), isTrue);
       expect(state.doubleClickVolumeUpLabel, '未设置');
-      // 原生侧没给 scopes 时退回固定四项。
       expect(state.scopes, kModuleScopes);
     });
 
@@ -145,11 +238,20 @@ void main() {
       });
       expect(state.scopes, ['system', 'com.android.settings']);
     });
+
+    test('FeatureRegistry.search 能按关键词检索分类与子功能', () {
+      final byTorch = FeatureRegistry.search('手电筒');
+      expect(byTorch.features.any((f) => f.id == 'back_tap_torch'), isTrue);
+
+      final bySystemUi = FeatureRegistry.search('systemui');
+      expect(
+        bySystemUi.categories.any((c) => c.id == BoxCategoryId.systemUi),
+        isTrue,
+      );
+    });
   });
 }
 
-/// 统一在手机上尺寸的大画布上跑：首页四组卡片在 800×600 的默认测试画布上
-/// 放不下，断言「作用域四行」时会被 ListView 懒加载挡住。
 Future<void> _pumpHome(
   WidgetTester tester, {
   required CoreGateway core,
@@ -180,12 +282,15 @@ const _unavailableStatus = XposedStatus.unavailable();
 const _connectedModule = ModuleState(
   available: true,
   enabled: true,
+  featureFlags: <String, bool>{
+    FeatureKeys.backTapTorch: true,
+    FeatureKeys.volumeUpDoubleClick: true,
+  },
   doubleClickVolumeUp: 'turn_on_torch',
   backDoubleTap: 'launch_camera',
   backTripleTap: 'screen_shot',
 );
 
-/// 框架不可读写，但 Settings 值仍然存在（规格 §3.2 的第二种情况）。
 const _unavailableModule = ModuleState(
   available: false,
   enabled: false,
@@ -225,10 +330,13 @@ class _FailingCoreGateway implements CoreGateway {
 }
 
 class _FakeXposedGateway implements XposedGateway {
-  const _FakeXposedGateway({required this.status, required this.module});
+  _FakeXposedGateway({required this.status, required this.module});
 
   final XposedStatus status;
-  final ModuleState module;
+  ModuleState module;
+  String? lastFeatureKey;
+  bool? lastFeatureValue;
+  String? lastOpenedSettings;
 
   @override
   Future<XposedStatus> getStatus() async => status;
@@ -237,10 +345,25 @@ class _FakeXposedGateway implements XposedGateway {
   Future<ModuleState> getModuleState() async => module;
 
   @override
-  Future<bool> setModuleEnabled(bool enabled) async => false;
+  Future<bool> setModuleEnabled(bool enabled) async {
+    module = module.copyWith(enabled: enabled);
+    return true;
+  }
 
   @override
-  Future<bool> openSettings(String target) async => true;
+  Future<bool> setFeatureEnabled(String key, bool enabled) async {
+    lastFeatureKey = key;
+    lastFeatureValue = enabled;
+    final next = Map<String, bool>.of(module.featureFlags)..[key] = enabled;
+    module = module.copyWith(featureFlags: next);
+    return true;
+  }
+
+  @override
+  Future<bool> openSettings(String target) async {
+    lastOpenedSettings = target;
+    return true;
+  }
 
   @override
   Future<bool> openUrl(String url) async => true;

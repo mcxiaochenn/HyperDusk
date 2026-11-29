@@ -2,8 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hyperdusk/src/core/core_gateway.dart';
 import 'package:hyperdusk/src/platform/xposed_gateway.dart';
 
-/// 页面状态机。三者都携带开关写入后需要整体替换的数据，
-/// 因此 `AppReady` 与 `AppFailure` 都持有 [ModuleState]。
+/// 应用页面状态机，封装 Rust 核心、Xposed 框架与模块配置状态。
 sealed class AppState {
   const AppState();
 }
@@ -24,10 +23,7 @@ final class AppReady extends AppState {
   final ModuleState module;
 }
 
-/// Rust 核心不可用。
-///
-/// 只降级 Rust 相关信息：框架状态与模块状态仍然可能读得到，
-/// 首页据此继续渲染手势/作用域卡片，并把状态卡换成错误卡（规格 §3.2）。
+/// Rust 核心不可用时的降级状态：框架与系统设置信息仍保留展示。
 final class AppFailure extends AppState {
   const AppFailure({
     required this.message,
@@ -40,10 +36,7 @@ final class AppFailure extends AppState {
   final ModuleState module;
 }
 
-/// 应用状态与动作入口。
-///
-/// 保留 `ValueNotifier<AppState>` 形态（规格 §4），页面只监听一个状态对象；
-/// 所有 gateway 调用的异常都在这里或 gateway 内部转成降级值，页面不写 try/catch。
+/// 应用全局状态与交互动作控制器。
 class AppController extends ValueNotifier<AppState> {
   AppController({required this.coreGateway, required this.xposedGateway})
     : super(const AppLoading());
@@ -53,14 +46,12 @@ class AppController extends ValueNotifier<AppState> {
   bool _initialized = false;
   bool _disposed = false;
 
-  /// 首次进入页面时加载；[force] 为 true 时（下拉刷新/顶栏刷新按钮/重试）
-  /// 重新读取框架、模块与 Rust 三方状态。
+  /// 初始化或强制刷新三方状态（Xposed 服务、模块配置、Rust 核心）。
   Future<void> initialize({bool force = false}) async {
     if (_initialized && !force) return;
     _initialized = true;
     _set(const AppLoading());
 
-    // 框架与模块状态互不依赖，和 Rust 初始化并行发起，尽量缩短加载态停留时间。
     final statusFuture = _readStatus();
     final moduleFuture = _readModuleState();
     final xposed = await statusFuture;
@@ -90,11 +81,7 @@ class AppController extends ValueNotifier<AppState> {
     }
   }
 
-  /// 写入 `module.enabled`。
-  ///
-  /// 返回是否成功；成功时先本地更新开关显示，避免用户点击后开关状态回弹。
-  /// 失败（框架断开、原生写入异常）保持原状态并返回 false，页面不做提示，
-  /// 因为总开关本身处于禁用态时用户可见「框架未连接，无法修改」。
+  /// 更新模块总开关状态。
   Future<bool> setModuleEnabled(bool enabled) async {
     try {
       final written = await xposedGateway.setModuleEnabled(enabled);
@@ -106,12 +93,30 @@ class AppController extends ValueNotifier<AppState> {
     }
   }
 
-  /// 打开系统快捷手势 / 背部轻敲设置页。
+  /// 更新单个子功能的独立开关状态。
+  Future<bool> setFeatureEnabled(String key, bool enabled) async {
+    try {
+      final written = await xposedGateway.setFeatureEnabled(key, enabled);
+      if (!written) return false;
+      _updateModule((module) {
+        final nextFlags = Map<String, bool>.of(module.featureFlags)
+          ..[key] = enabled;
+        return module.copyWith(
+          featureFlags: Map<String, bool>.unmodifiable(nextFlags),
+        );
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 跳转系统设置页。
   Future<bool> openSettings(String target) {
     return _safeBool(() => xposedGateway.openSettings(target));
   }
 
-  /// 用浏览器打开外部链接。
+  /// 使用系统浏览器打开外部链接。
   Future<bool> openUrl(String url) {
     return _safeBool(() => xposedGateway.openUrl(url));
   }
@@ -140,7 +145,6 @@ class AppController extends ValueNotifier<AppState> {
     }
   }
 
-  /// 在当前状态上就地更新模块数据，同时保留 Rust/框架部分。
   void _updateModule(ModuleState Function(ModuleState module) update) {
     switch (value) {
       case AppReady ready:
@@ -160,7 +164,6 @@ class AppController extends ValueNotifier<AppState> {
           ),
         );
       case AppLoading():
-        // 加载中还没有模块数据可更新，写入结果由下一次 initialize 覆盖。
         break;
     }
   }

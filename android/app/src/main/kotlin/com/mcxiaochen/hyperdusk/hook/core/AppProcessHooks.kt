@@ -1,0 +1,53 @@
+package com.mcxiaochen.hyperdusk.hook.core
+
+import android.util.Log
+import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
+import com.mcxiaochen.hyperdusk.hook.securitycore.SecurityCoreHooks
+import io.github.libxposed.api.XposedModule
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * 普通应用进程 Hook 分发器。
+ *
+ * - `com.android.settings` / `com.android.systemui`：注入探针，记录进程活跃日志并为后续模块功能预留入口；
+ * - `com.miui.securitycore`：快捷手势与背部轻敲 UI 注入。
+ */
+internal object AppProcessHooks {
+
+    private const val CLASS_APPLICATION = "android.app.Application"
+
+    fun installSettings(module: XposedModule, classLoader: ClassLoader) {
+        installInjectionSmokeHook(module, classLoader, "settings")
+    }
+
+    fun installSystemUi(module: XposedModule, classLoader: ClassLoader) {
+        installInjectionSmokeHook(module, classLoader, "systemui")
+    }
+
+    fun installSecurityCore(module: XposedModule, classLoader: ClassLoader) {
+        SecurityCoreHooks.install(module, classLoader)
+    }
+
+    private fun installInjectionSmokeHook(
+        module: XposedModule,
+        classLoader: ClassLoader,
+        processTag: String,
+    ) {
+        val target = classLoader.findClassOrNull(CLASS_APPLICATION)?.findMethodOrNull("onCreate")
+        if (target == null) {
+            module.log(
+                Log.WARN,
+                HyperDuskKeys.TAG,
+                "injection smoke hook skipped: $CLASS_APPLICATION#onCreate not found",
+            )
+            return
+        }
+        val logged = AtomicBoolean(false)
+        module.hookMethod("$processTag:$CLASS_APPLICATION#onCreate", target) { chain ->
+            if (logged.compareAndSet(false, true)) {
+                module.log(Log.INFO, HyperDuskKeys.TAG, "$processTag injected, module is active in this process")
+            }
+            chain.proceed()
+        }
+    }
+}

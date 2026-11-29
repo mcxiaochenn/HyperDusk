@@ -47,14 +47,12 @@ adb shell settings get system hyperdusk_double_click_volume_up
 
 ## 模块 App
 
-模块 App 本身不参与注入（libxposed API 101 起的既定行为），它是一个 HyperOS 风格的状态页 / 设置页，用 [flutter_miuix](https://pub.dev/packages/flutter_miuix) 构建：
+模块 App 本身不参与注入（libxposed API 101 起的既定行为），它是一个 HyperOS 风格的 All-in-One 多级设置盒子，用 [flutter_miuix](https://pub.dev/packages/flutter_miuix) 构建：
 
-- 展示框架连接状态、模块总开关、当前两个手势的配置值；
-- 一键直达系统设置里的「快捷手势」与「背部轻敲」；
-- 「关于」页给出运行信息（版本、包名、Rust core 版本、平台、许可证）；
-- 总开关关闭后，两个手势在 `system_server` 侧立即停止响应，不需要重启。
-
-页面结构是 miuix 的「小标题 + 分组卡片 + 列表行」：状态卡（框架服务 / 模块总开关）、手势功能卡（两行可点项，行尾直接显示当前动作）、作用域卡（四项各自说明注入作用）、关于卡。
+- **首页总控台**：顶部全局搜索（快速定位分类与子功能）、框架连接状态卡、模块总开关、系统增强大类菜单与模块管理入口；
+- **多级菜单架构**：参考手机系统设置，点击大类（系统框架 / 安全核心与快捷手势 / 系统界面 / 系统设置 / 规划中模块）进入二级菜单，每个子功能拥有独立的三级配置详情页；
+- **子功能独立开关**：在子功能页可单独控制「双击音量上键」与「背部轻敲 · 手电筒」的启用状态（`system_server` 侧即时热生效），同时展示当前 `Settings.System` 绑定动作并支持一键直达系统设置；
+- **模块管理与诊断**：独立提供「模块设置」「作用域与状态」「关于」二级页面。
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="260" alt="首页">
@@ -102,17 +100,26 @@ flutter test
 ## 项目结构
 
 ```
-lib/                        Flutter UI（状态页、设置页、动作名映射）
+lib/
+  main.dart                 应用入口与控制器装配
+  src/
+    app.dart                Miuix 主题根组件与路由
+    core/                   状态机、Rust 网关与声明式功能注册表（FeatureRegistry）
+    platform/               MethodChannel 原生桥接
+    ui/
+      format/               系统手势动作名映射
+      pages/                首页、二级分类菜单、三级子功能详情页、模块设置、作用域与关于页
+      widgets/              通用设置分组卡片、图标与状态组件
 rust/                       Rust core（初始化状态、应用信息），经 flutter_rust_bridge 暴露给 UI
 android/app/src/main/kotlin/com/mcxiaochen/hyperdusk/
   HyperDuskModule.kt        libxposed 入口，按进程/包名分发
-  SystemServerHooks.kt      system_server：背部轻敲 → 手电筒
-  VolumeUpDoubleClickHook.kt system_server：双击音量上键
-  SecurityCoreHooks.kt      securitycore：快捷手势/背部轻敲列表注入、配置读写
-  GestureShortcutUiHooks.kt 快捷手势页注入「双击音量上键」行
-  DoubleClickPowerKeyUiHooks.kt 二级菜单复用双击电源键页面
-  BackTapTorchOptionHook.kt 背部轻敲下拉注入「手电筒」
-  HyperDuskPrefs.kt / HyperDuskApplication.kt / MainActivity.kt  配置与 App 桥接
+  HyperDuskApplication.kt   XposedService 桥接与 RemotePreferences 读写
+  MainActivity.kt           MethodChannel 桥接与系统设置跳转
+  config/                   共享常量（HyperDuskKeys）与跨进程只读配置（HyperDuskPrefs）
+  hook/
+    core/                   通用 Hook 工具、反射封装与普通进程分发
+    systemserver/           system_server：背部轻敲手电筒与双击音量上键执行
+    securitycore/           securitycore：快捷手势页注入、双击电源键页复用与背部轻敲选项注入
 tools/icon/generate_icon.py 图标生成脚本（Pillow，产物为自适应图标三层）
 ```
 

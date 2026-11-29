@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:hyperdusk/src/core/app_controller.dart';
-import 'package:hyperdusk/src/ui/home_page.dart';
+import 'package:hyperdusk/src/ui/pages/home_page.dart';
 
 /// 应用根组件。
 ///
