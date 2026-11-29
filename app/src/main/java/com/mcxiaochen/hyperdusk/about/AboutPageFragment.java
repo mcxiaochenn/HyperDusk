@@ -43,12 +43,16 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
 
     @Override
     public void refreshStatus() {
-        onResume();
+        updateStatus();
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        updateStatus();
+    }
+
+    private void updateStatus() {
         Preference version = findPreference("pref_about_version");
         if (version != null) {
             version.setSummary(BuildConfig.VERSION_NAME + " (" + BuildConfig.GIT_HASH + ")");

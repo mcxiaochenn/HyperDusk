@@ -17,7 +17,7 @@ public final class ChildStatusBridge {
     }
 
     public static void refresh(Fragment host) {
-        if (host == null) return;
+        if (host == null || !host.isAdded()) return;
         List<Fragment> children = host.getChildFragmentManager().getFragments();
         for (Fragment child : children) {
             if (child instanceof Refreshable) ((Refreshable) child).refreshStatus();

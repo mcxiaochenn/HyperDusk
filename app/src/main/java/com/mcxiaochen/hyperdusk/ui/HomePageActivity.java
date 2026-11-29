@@ -106,6 +106,7 @@ public class HomePageActivity extends AppCompatActivity
     private void refreshCurrentTab() {
         if (mViewPager == null || mContentAdapter == null) return;
         Fragment fragment = mContentAdapter.getFragment(mViewPager.getCurrentItem());
+        if (fragment == null || !fragment.isAdded()) return;
         if (fragment instanceof HomeTabFragment) ((HomeTabFragment) fragment).refreshChildStatus();
         else if (fragment instanceof AboutTabFragment) ((AboutTabFragment) fragment).refreshChildStatus();
         else if (fragment instanceof SettingsPageFragment) ((SettingsPageFragment) fragment).refreshChildStatus();
