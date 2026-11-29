@@ -100,10 +100,11 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signing
+            // debug 必须固定用仓库内的 debug.keystore，避免 CI 有 release 凭据时把 debug 也签成 release
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            signingConfig = signing
+            signingConfig = signingConfigs.findByName("custom") ?: signingConfigs.getByName("debug")
             optimization.enable = true
         }
     }
