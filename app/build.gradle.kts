@@ -140,6 +140,8 @@ kotlin.jvmToolchain(25)
 
 dependencies {
     implementation(libs.viewpager2)
+    implementation(libs.constraintlayout)
+    implementation(libs.coordinatorlayout)
     implementation(projects.library.core)
     implementation(projects.library.common)
     // Hook implementation is packaged into the APK; the app process never loads it.
