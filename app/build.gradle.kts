@@ -66,10 +66,10 @@ android {
         signingProperties?.getProperty(propertyName)?.takeIf { it.isNotBlank() }
             ?: providers.environmentVariable(environmentName).orNull?.takeIf { it.isNotBlank() }
 
-    val storePath = signingValue("storeFile", "RELEASE_KEYSTORE_FILE")
-    val storePassword = signingValue("storePassword", "RELEASE_KEYSTORE_PASSWORD")
-    val keyAlias = signingValue("keyAlias", "RELEASE_KEY_ALIAS")
-    val keyPassword = signingValue("keyPassword", "RELEASE_KEY_PASSWORD")
+    val releaseStorePath = signingValue("storeFile", "RELEASE_KEYSTORE_FILE")
+    val releaseStorePassword = signingValue("storePassword", "RELEASE_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = signingValue("keyAlias", "RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = signingValue("keyPassword", "RELEASE_KEY_PASSWORD")
 
     signingConfigs {
         getByName("debug") {
@@ -78,12 +78,12 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        if (storePath != null && storePassword != null && keyAlias != null && keyPassword != null) {
+        if (releaseStorePath != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
             create("custom") {
-                storeFile = file(storePath)
-                this.storePassword = storePassword
-                this.keyAlias = keyAlias
-                this.keyPassword = keyPassword
+                storeFile = file(releaseStorePath)
+                this.storePassword = releaseStorePassword
+                this.keyAlias = releaseKeyAlias
+                this.keyPassword = releaseKeyPassword
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
