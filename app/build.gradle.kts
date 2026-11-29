@@ -140,7 +140,10 @@ kotlin.jvmToolchain(25)
 
 dependencies {
     implementation(libs.viewpager2)
-    implementation(libs.constraintlayout)
+    implementation(libs.constraintlayout) {
+        // fan.miuix:appcompat 已内置 androidx.appcompat 类，必须排除官方 appcompat
+        exclude(group = "androidx.appcompat", module = "appcompat")
+    }
     implementation(libs.coordinatorlayout)
     implementation(projects.library.core)
     implementation(projects.library.common)
