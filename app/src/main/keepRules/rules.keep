@@ -10,3 +10,4 @@
 -keep class com.mcxiaochen.hyperdusk.settings.** { *; }
 -keep class com.mcxiaochen.hyperdusk.dashboard.** { *; }
 -keep class fan.** { *; }
+-keep class com.fan.** { *; }
