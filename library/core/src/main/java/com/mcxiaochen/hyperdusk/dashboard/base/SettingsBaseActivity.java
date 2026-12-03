@@ -51,6 +51,15 @@ public class SettingsBaseActivity extends AppCompatActivity implements ActivityC
 
     protected void createUiFromIntent(Bundle savedInstanceState, Intent intent) {
         setContentView(R.layout.settings_sub);
+        CharSequence showTitle = intent.getCharSequenceExtra(":settings:show_fragment_title");
+        int showTitleRes = intent.getIntExtra(":settings:show_fragment_title_resid", 0);
+        if (!TextUtils.isEmpty(showTitle)) {
+            setTitle(showTitle);
+            if (getAppCompatActionBar() != null) getAppCompatActionBar().setTitle(showTitle);
+        } else if (showTitleRes != 0) {
+            setTitle(showTitleRes);
+            if (getAppCompatActionBar() != null) getAppCompatActionBar().setTitle(showTitleRes);
+        }
         String initialFragmentName = getInitialFragmentName(intent);
         if (!TextUtils.isEmpty(initialFragmentName)) {
             Fragment targetFragment = getTargetFragment(this, initialFragmentName, savedInstanceState);

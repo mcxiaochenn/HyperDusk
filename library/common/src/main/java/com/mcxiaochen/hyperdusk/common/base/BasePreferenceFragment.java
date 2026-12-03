@@ -49,8 +49,12 @@ public abstract class BasePreferenceFragment extends PreferenceFragment {
     }
 
     public void setTitle(String title) {
-        if (!TextUtils.isEmpty(title)) {
+        if (!TextUtils.isEmpty(title) && getActivity() != null) {
             getActivity().setTitle(title);
+            if (getActivity() instanceof fan.appcompat.app.AppCompatActivity act
+                && act.getAppCompatActionBar() != null) {
+                act.getAppCompatActionBar().setTitle(title);
+            }
         }
     }
 

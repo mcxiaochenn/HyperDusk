@@ -53,7 +53,6 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
 
     @Override
     public void initPrefs() {
-        bind("pref_framework_status");
         bind("pref_restart_scopes");
         bind("pref_accessibility");
         bind("pref_refresh_status");
