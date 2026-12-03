@@ -12,14 +12,14 @@
         android:id="@+id/scrollview"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:paddingBottom="148dp">
+        android:clipToPadding="false">
 
         <LinearLayout
             android:id="@+id/scroll_layout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingBottom="180dp">
 
             <!-- 顶部品牌与版本区（还原 HyperCeiler app_version_card 视觉） -->
             <LinearLayout

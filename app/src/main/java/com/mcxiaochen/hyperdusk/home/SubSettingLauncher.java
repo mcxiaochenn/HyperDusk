@@ -40,6 +40,7 @@ public class SubSettingLauncher {
     }
 
     public SubSettingLauncher setTitleRes(String packageName, int titleRes) {
+        if (titleRes == 0) return this;
         mLaunchRequest.mTitleResPackageName = packageName;
         mLaunchRequest.mTitleResId = titleRes;
         mLaunchRequest.mTitle = null;
