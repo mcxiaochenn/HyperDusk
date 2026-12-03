@@ -57,6 +57,18 @@
         android:minWidth="@dimen/miuix_preference_widget_width"
         android:orientation="vertical" />
 
+    <TextView
+        android:id="@+id/header_right_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_marginStart="@dimen/miuix_preference_item_padding_inner"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textAppearance="@style/TextAppearance.PreferenceList.Secondary"
+        android:textColor="?attr/preferenceRightTextColor"
+        android:visibility="gone" />
+
     <ImageView
         android:id="@+id/arrow_right"
         android:layout_width="wrap_content"

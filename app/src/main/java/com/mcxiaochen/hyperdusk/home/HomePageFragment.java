@@ -17,8 +17,8 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import androidx.annotation.NonNull;
@@ -29,14 +29,17 @@ import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.home.adapter.HeaderAdapter;
 import com.mcxiaochen.hyperdusk.home.adapter.ProxyHeaderViewAdapter;
 import com.mcxiaochen.hyperdusk.home.base.BasePreferenceFragment;
+import com.mcxiaochen.hyperdusk.ui.Refreshable;
+import com.mcxiaochen.hyperdusk.utils.ScopeRestartDialog;
 
+import fan.appcompat.app.ActionBar;
 import fan.nestedheader.widget.NestedHeaderLayout;
 import fan.view.SearchActionMode;
 import fan.recyclerview.card.CardItemDecoration;
 import fan.recyclerview.widget.RecyclerView;
 
 /** 主页：HyperCeiler 风格的 header 卡片列表（系统设置 / 主题商店）。 */
-public class HomePageFragment extends BasePreferenceFragment {
+public class HomePageFragment extends BasePreferenceFragment implements Refreshable {
 
     public static final String TAG = "HomePageFragment";
 
@@ -115,6 +118,13 @@ public class HomePageFragment extends BasePreferenceFragment {
     }
 
     @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setThemeRes(R.style.HomeNavigatorContentTheme);
+        setHasOptionsMenu(true);
+    }
+
+    @Override
     public View onInflateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.home_headers, container, false);
         mListView = view.findViewById(R.id.scroll_headers);
@@ -128,7 +138,10 @@ public class HomePageFragment extends BasePreferenceFragment {
     @Override
     public void onViewInflated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewInflated(view, savedInstanceState);
-        getActionBar().setTitle("HyperDusk");
+        ActionBar actionBar = getActionBar();
+        if (actionBar != null) {
+            actionBar.setTitle("HyperDusk");
+        }
         setExtraHorizontalPaddingEnable(true);
         mNestedHeaderLayout = view.findViewById(R.id.nestedheaderlayout);
         if (mNestedHeaderLayout != null) registerCoordinateScrollView(mNestedHeaderLayout);
@@ -145,12 +158,46 @@ public class HomePageFragment extends BasePreferenceFragment {
     }
 
     @Override
+    public boolean onCreateOptionsMenu(@NonNull Menu menu) {
+        android.app.Activity activity = getActivity();
+        if (activity != null) {
+            activity.getMenuInflater().inflate(R.menu.home_menu, menu);
+            return true;
+        }
+        return super.onCreateOptionsMenu(menu);
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == R.id.quick_restart) {
+            Context context = getSafeContext();
+            if (context != null) ScopeRestartDialog.show(context);
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        refreshStatus();
+    }
+
+    @Override
+    public void refreshStatus() {
+        if (mProxyAdapter != null && isFragmentContextAvailable()) {
+            mProxyAdapter.notifyDataSetChanged();
+            mProxyAdapter.updateGroupInfo();
+        }
+    }
+
+    @Override
     public void buildAdapter() {
         super.buildAdapter();
         Context context = getSafeContext();
         if (context == null || mListView == null || mHeaders == null) return;
 
-        mHeaderAdapter = new HomeHeaderAdapter(this, mHeaders);
+        mHeaderAdapter = new HomeHeaderAdapter(this, new ArrayList<>(mHeaders));
         mHeaderAdapter.setHasStableIds(true);
         mProxyAdapter = new ProxyHeaderViewAdapter(mHeaderAdapter);
 
@@ -159,7 +206,7 @@ public class HomePageFragment extends BasePreferenceFragment {
         mListView.setLayoutManager(manager);
         mListView.setAdapter(mProxyAdapter);
         if (mListView.getItemDecorationCount() == 0) {
-            CardItemDecoration decoration = new CardItemDecoration(requireActivity());
+            CardItemDecoration decoration = new CardItemDecoration(context);
             decoration.setCardMarginTop(context.getResources().getDimensionPixelSize(R.dimen.settings_banner_ly_padding_top_and_bottom));
             mListView.addItemDecoration(decoration);
         }
@@ -173,10 +220,11 @@ public class HomePageFragment extends BasePreferenceFragment {
 
     /** 供搜索过滤结果刷新列表。 */
     public void showHeaders(java.util.List<Header> headers) {
-        if (mHeaderAdapter == null) return;
+        if (mHeaderAdapter == null || mProxyAdapter == null) return;
         mHeaderAdapter.getHeaders().clear();
         mHeaderAdapter.getHeaders().addAll(headers);
-        mHeaderAdapter.notifyDataSetChanged();
+        mProxyAdapter.notifyDataSetChanged();
+        mProxyAdapter.updateGroupInfo();
     }
 
     public java.util.List<Header> currentHeaders() {

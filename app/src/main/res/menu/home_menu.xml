@@ -22,12 +22,7 @@
         <item
             android:id="@+id/quick_restart"
             android:icon="@drawable/ic_reboot_small"
-            android:title="@string/hyperceiler_restart_quick"
-            android:showAsAction="always" />
-        <item
-            android:id="@+id/function_setting"
-            android:icon="@drawable/ic_function_setting"
-            android:title="@string/hyperceiler_restart_quick"
+            android:title="重启作用域"
             android:showAsAction="always" />
     </group>
 </menu>

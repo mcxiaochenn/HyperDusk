@@ -9,6 +9,8 @@
  */
 package com.mcxiaochen.hyperdusk;
 
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,6 +29,7 @@ public class Application extends fan.app.Application implements XposedServiceHel
     private static volatile XposedService sService;
     private static volatile String sBindError;
     private static final CopyOnWriteArrayList<Runnable> sStatusListeners = new CopyOnWriteArrayList<>();
+    private static final Handler sMainHandler = new Handler(Looper.getMainLooper());
 
     @Override
     public void onCreate() {
@@ -50,11 +53,18 @@ public class Application extends fan.app.Application implements XposedServiceHel
     }
 
     private static void notifyStatusChanged() {
-        for (Runnable listener : sStatusListeners) {
-            try {
-                listener.run();
-            } catch (Throwable ignored) {
+        Runnable dispatch = () -> {
+            for (Runnable listener : sStatusListeners) {
+                try {
+                    listener.run();
+                } catch (Throwable ignored) {
+                }
             }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            dispatch.run();
+        } else {
+            sMainHandler.post(dispatch);
         }
     }
 

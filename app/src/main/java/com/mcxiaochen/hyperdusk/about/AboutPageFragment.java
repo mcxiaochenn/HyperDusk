@@ -6,16 +6,22 @@
  */
 package com.mcxiaochen.hyperdusk.about;
 
-import androidx.preference.Preference;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
 
-import com.mcxiaochen.hyperdusk.Application;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.preference.Preference;
+import androidx.recyclerview.widget.RecyclerView;
+
 import com.mcxiaochen.hyperdusk.BuildConfig;
 import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.dashboard.SettingsPreferenceFragment;
 import com.mcxiaochen.hyperdusk.ui.Refreshable;
 import com.mcxiaochen.hyperdusk.utils.AppIntents;
 
-/** 关于标签：版本、模块信息、上游署名与项目链接。 */
+/** 关于标签下方偏好卡：构建信息、项目链接与上游署名。 */
 public class AboutPageFragment extends SettingsPreferenceFragment implements Preference.OnPreferenceClickListener, Refreshable {
 
     private static final String PROJECT_HOME = "https://github.com/mcxiaochenn/HyperDusk";
@@ -28,8 +34,23 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
     }
 
     @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        RecyclerView listView = getListView();
+        if (listView != null) {
+            // 嵌入外部 NestedScrollView 中时关闭内部滚动并按内容自适应高度。
+            listView.setNestedScrollingEnabled(false);
+            listView.setHasFixedSize(false);
+            ViewGroup.LayoutParams lp = listView.getLayoutParams();
+            if (lp != null) {
+                lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                listView.setLayoutParams(lp);
+            }
+        }
+    }
+
+    @Override
     public void initPrefs() {
-        bind("pref_about_framework");
         bind("pref_about_project");
         bind("pref_about_issues");
         bind("pref_about_upstream");
@@ -53,12 +74,8 @@ public class AboutPageFragment extends SettingsPreferenceFragment implements Pre
     }
 
     private void updateStatus() {
-        Preference framework = findPreference("pref_about_framework");
-        if (framework != null) framework.setSummary(Application.getFrameworkSummary());
-        Preference device = findPreference("pref_about_device");
-        if (device != null) device.setSummary(android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
-        Preference system = findPreference("pref_about_system");
-        if (system != null) system.setSummary("HyperOS 4 · Android " + android.os.Build.VERSION.RELEASE);
+        Preference buildTime = findPreference("pref_about_build_time");
+        if (buildTime != null) buildTime.setSummary(BuildConfig.BUILD_TIME);
     }
 
     @Override

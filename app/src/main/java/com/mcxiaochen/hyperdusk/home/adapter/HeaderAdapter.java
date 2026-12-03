@@ -140,7 +140,13 @@ public class HeaderAdapter extends RecyclerView.Adapter<HeaderAdapter.HeaderView
         if (arrowRight != null) {
             arrowRight.setVisibility(View.VISIBLE);
         }
-        view.setForeground(view.getContext().getTheme().obtainStyledAttributes(new int[]{fan.appcompat.R.attr.cardGroupItemForegroundEffect}).getDrawable(0));
+        android.content.res.TypedArray ta = view.getContext().getTheme()
+            .obtainStyledAttributes(new int[]{fan.appcompat.R.attr.cardGroupItemForegroundEffect});
+        try {
+            view.setForeground(ta.getDrawable(0));
+        } finally {
+            ta.recycle();
+        }
     }
 
     public void setIcon(HeaderViewHolder holder, Header header) {
@@ -256,7 +262,7 @@ public class HeaderAdapter extends RecyclerView.Adapter<HeaderAdapter.HeaderView
                     icon = itemView.findViewById(android.R.id.icon);
                     title = itemView.findViewById(android.R.id.title);
                     summary = itemView.findViewById(android.R.id.summary);
-                    value = itemView.findViewById(fan.preference.R.id.text_right);
+                    value = itemView.findViewById(R.id.header_right_text);
                     if (icon != null && icon.getParent() != null) {
                         LinearLayout parent = (LinearLayout) icon.getParent();
                         icon.setMaxHeight(icon.getContext().getResources().getDimensionPixelSize(R.dimen.header_icon_size));

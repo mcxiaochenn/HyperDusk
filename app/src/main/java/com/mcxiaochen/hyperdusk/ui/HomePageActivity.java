@@ -22,6 +22,7 @@ import androidx.viewpager.widget.ViewPagerCompat;
 import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
+import com.mcxiaochen.hyperdusk.home.HomePageFragment;
 import com.mcxiaochen.hyperdusk.home.SubSettingLauncher;
 import com.mcxiaochen.hyperdusk.home.adapter.HomeContentAdapter;
 import com.mcxiaochen.hyperdusk.home.widget.NavigationStyle;
@@ -79,7 +80,7 @@ public class HomePageActivity extends AppCompatActivity
 
     private void rebuildContentPages() {
         mContentAdapter = new HomeContentAdapter(this);
-        mContentAdapter.addFragment(new HomeTabFragment());
+        mContentAdapter.addFragment(new HomePageFragment());
         mContentAdapter.addFragment(new SettingsPageFragment());
         mContentAdapter.addFragment(new AboutTabFragment());
         mViewPager.setAdapter(mContentAdapter);
@@ -96,12 +97,16 @@ public class HomePageActivity extends AppCompatActivity
     @Override
     protected void onResume() {
         super.onResume();
-        if (mSwitchManager != null) {
-            boolean isFloating = PrefsBridge.getBoolean(PREF_FLOAT_NAV, false);
-            mSwitchManager.setFloatingStyle(isFloating);
-        }
+        updateNavigationStyle(PrefsBridge.getBoolean(PREF_FLOAT_NAV, false));
         Application.addStatusListener(mStatusRefresh);
         refreshCurrentTab();
+    }
+
+    /** 允许设置页开关即时刷新底栏形态（标准 ↔ 悬浮胶囊）。 */
+    public void updateNavigationStyle(boolean isFloating) {
+        if (mSwitchManager != null) {
+            mSwitchManager.setFloatingStyle(isFloating);
+        }
     }
 
     @Override
@@ -122,7 +127,7 @@ public class HomePageActivity extends AppCompatActivity
         if (mViewPager == null || mContentAdapter == null) return;
         Fragment fragment = mContentAdapter.getFragment(mViewPager.getCurrentItem());
         if (fragment == null || !fragment.isAdded()) return;
-        if (fragment instanceof HomeTabFragment) ((HomeTabFragment) fragment).refreshChildStatus();
+        if (fragment instanceof Refreshable) ((Refreshable) fragment).refreshStatus();
         else if (fragment instanceof AboutTabFragment) ((AboutTabFragment) fragment).refreshChildStatus();
         else if (fragment instanceof SettingsPageFragment) ((SettingsPageFragment) fragment).refreshChildStatus();
     }

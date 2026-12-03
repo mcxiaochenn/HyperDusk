@@ -11,10 +11,12 @@ import androidx.annotation.Nullable;
 import com.mcxiaochen.hyperdusk.R;
 
 import com.mcxiaochen.hyperdusk.ui.ChildStatusBridge;
+import com.mcxiaochen.hyperdusk.ui.Refreshable;
 
+import fan.appcompat.app.ActionBar;
 import fan.appcompat.app.Fragment;
 
-public class SettingsPageFragment extends Fragment {
+public class SettingsPageFragment extends Fragment implements Refreshable {
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -30,12 +32,21 @@ public class SettingsPageFragment extends Fragment {
     @Override
     public void onViewInflated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewInflated(view, savedInstanceState);
-        getActionBar().setTitle(R.string.navigation_settings_title);
+        ActionBar actionBar = getActionBar();
+        if (actionBar != null) {
+            actionBar.setTitle(R.string.navigation_settings_title);
+        }
         getChildFragmentManager()
             .beginTransaction()
             .replace(R.id.prefs_container, new SettingsFragment())
             .commit();
     }
+
+    @Override
+    public void refreshStatus() {
+        refreshChildStatus();
+    }
+
     public void refreshChildStatus() {
         ChildStatusBridge.refresh(this);
     }

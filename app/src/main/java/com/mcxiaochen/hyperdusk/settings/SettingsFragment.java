@@ -6,10 +6,14 @@
  */
 package com.mcxiaochen.hyperdusk.settings;
 
-import android.app.Activity;
+import android.os.Bundle;
+import android.view.View;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.preference.Preference;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.R;
@@ -19,12 +23,7 @@ import com.mcxiaochen.hyperdusk.dashboard.SettingsPreferenceFragment;
 import com.mcxiaochen.hyperdusk.ui.HomePageActivity;
 import com.mcxiaochen.hyperdusk.ui.Refreshable;
 import com.mcxiaochen.hyperdusk.utils.AppIntents;
-import com.mcxiaochen.hyperdusk.utils.RootShell;
-
-import java.util.ArrayList;
-import java.util.List;
-
-import fan.appcompat.app.AlertDialog;
+import com.mcxiaochen.hyperdusk.utils.ScopeRestartDialog;
 
 /** 设置标签：模块状态、界面偏好、作用域重启与系统入口。 */
 public class SettingsFragment extends SettingsPreferenceFragment implements Preference.OnPreferenceClickListener, Refreshable {
@@ -35,11 +34,39 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
     }
 
     @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        RecyclerView listView = getListView();
+        if (listView != null) {
+            listView.setClipToPadding(false);
+            listView.setPadding(
+                listView.getPaddingLeft(),
+                listView.getPaddingTop(),
+                listView.getPaddingRight(),
+                getResources().getDimensionPixelSize(R.dimen.my_card_bottom)
+            );
+            if (getParentFragment() instanceof fan.appcompat.app.Fragment parent) {
+                parent.registerCoordinateScrollView(listView);
+            }
+        }
+    }
+
+    @Override
     public void initPrefs() {
         bind("pref_framework_status");
         bind("pref_restart_scopes");
         bind("pref_accessibility");
         bind("pref_refresh_status");
+
+        Preference floatNav = findPreference(HomePageActivity.PREF_FLOAT_NAV);
+        if (floatNav != null) {
+            floatNav.setOnPreferenceChangeListener((pref, newValue) -> {
+                if (newValue instanceof Boolean && getActivity() instanceof HomePageActivity activity) {
+                    activity.updateNavigationStyle((Boolean) newValue);
+                }
+                return true;
+            });
+        }
     }
 
     private void bind(String key) {
@@ -94,50 +121,7 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
     }
 
     private void confirmRestart() {
-        List<String> allScopes = new ArrayList<>(HyperDuskKeys.MODULE_SCOPES);
-        CharSequence[] labels = new CharSequence[allScopes.size()];
-        for (int i = 0; i < allScopes.size(); i++) labels[i] = scopeTitle(allScopes.get(i));
-        boolean[] checked = new boolean[allScopes.size()];
-        for (int i = 0; i < checked.length; i++) checked[i] = true;
-
-        new AlertDialog.Builder(requireContext())
-            .setTitle("重启作用域")
-            .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
-            .setPositiveButton("确定", (dialog, which) -> {
-                List<String> selected = new ArrayList<>();
-                for (int i = 0; i < checked.length; i++) {
-                    if (checked[i]) selected.add(allScopes.get(i));
-                }
-                if (!selected.isEmpty()) doRestart(selected);
-            })
-            .setNegativeButton("取消", null)
-            .show();
-    }
-
-    private static String scopeTitle(String scope) {
-        switch (scope) {
-            case HyperDuskKeys.PKG_SYSTEM:
-                return "系统框架（软重启）";
-            case HyperDuskKeys.PKG_SETTINGS:
-                return "系统设置";
-            case HyperDuskKeys.PKG_SYSTEMUI:
-                return "系统界面";
-            case HyperDuskKeys.PKG_SECURITYCORE:
-                return "安全核心（快捷手势宿主）";
-            case HyperDuskKeys.PKG_THEMEMANAGER:
-                return "主题商店";
-            default:
-                return scope;
-        }
-    }
-
-    private void doRestart(List<String> scopes) {
-        new Thread(() -> {
-            RootShell.Result result = RootShell.restartScopes(scopes);
-            Activity activity = getActivity();
-            if (activity == null) return;
-            activity.runOnUiThread(() -> toast(result.message));
-        }, "hyperdusk-restart").start();
+        ScopeRestartDialog.show(requireContext());
     }
 
     private void toast(String text) {

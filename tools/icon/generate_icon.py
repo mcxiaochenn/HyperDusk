@@ -6,7 +6,7 @@ from math import ceil, floor
 from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
-RES = ROOT / "android/app/src/main/res"
+RES = ROOT / "app/src/main/res"
 DOCS = ROOT / "docs/icon"
 DENSITIES = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
 STOPS = [(0, "#0B1026"), (0.45, "#1E1B4B"), (0.72, "#4A2E5C"), (1, "#C0714F")]

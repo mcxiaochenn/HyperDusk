@@ -4,7 +4,8 @@
     public <init>();
 }
 -adaptresourcefilecontents META-INF/xposed/java_init.list
--keep class com.mcxiaochen.hyperdusk.home.pages.** { *; }
+-keep class com.mcxiaochen.hyperdusk.home.** { *; }
+-keep class com.mcxiaochen.hyperdusk.ui.** { *; }
 -keep class com.mcxiaochen.hyperdusk.about.** { *; }
 -keep class com.mcxiaochen.hyperdusk.settings.** { *; }
 -keep class com.mcxiaochen.hyperdusk.dashboard.** { *; }
