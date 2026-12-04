@@ -9,6 +9,11 @@
 
     <queries>
         <package android:name="org.lsposed.manager" />
+        <package android:name="com.android.thememanager" />
+        <package android:name="com.miui.securitycore" />
+        <intent>
+            <action android:name="com.miui.theme.action.VIEW_HOME" />
+        </intent>
     </queries>
 
     <application

@@ -21,6 +21,9 @@ public final class AppIntents {
     private static final String SHORTCUT_ACTIVITY = "com.miui.miinput.gesture.GestureShortcutActivity";
     private static final String BACKTAP_ACTIVITY = "com.miui.miinput.gesture.backtap.BackTapSettingsActivity";
     private static final String THEMEMANAGER_MAIN_ACTIVITY = "com.android.thememanager.ThemeResourceTabActivity";
+    private static final String THEMEMANAGER_PROXY_ACTIVITY = "com.android.thememanager.ThemeResourceProxyTabActivity";
+    private static final String THEMEMANAGER_ACTION_VIEW_HOME = "com.miui.theme.action.VIEW_HOME";
+    private static final String THEMEMANAGER_HOME_URI = "theme://zhuti.xiaomi.com/mainpage";
 
     private AppIntents() {
     }
@@ -50,6 +53,16 @@ public final class AppIntents {
     private static boolean openThemeManager(Context context) {
         Intent intent = context.getPackageManager().getLaunchIntentForPackage(HyperDuskKeys.PKG_THEMEMANAGER);
         if (intent != null && launch(context, intent)) return true;
+        if (launch(context, new Intent(THEMEMANAGER_ACTION_VIEW_HOME).setPackage(HyperDuskKeys.PKG_THEMEMANAGER))) {
+            return true;
+        }
+        if (launch(context, new Intent(Intent.ACTION_VIEW, Uri.parse(THEMEMANAGER_HOME_URI))
+            .setPackage(HyperDuskKeys.PKG_THEMEMANAGER))) {
+            return true;
+        }
+        if (launch(context, component(HyperDuskKeys.PKG_THEMEMANAGER, THEMEMANAGER_PROXY_ACTIVITY))) {
+            return true;
+        }
         return launch(context, component(HyperDuskKeys.PKG_THEMEMANAGER, THEMEMANAGER_MAIN_ACTIVITY));
     }
 

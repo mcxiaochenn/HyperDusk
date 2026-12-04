@@ -6,6 +6,8 @@
  */
 package com.mcxiaochen.hyperdusk.home.pages;
 
+import android.widget.Toast;
+
 import androidx.preference.Preference;
 
 import com.mcxiaochen.hyperdusk.dashboard.SettingsPreferenceFragment;
@@ -32,7 +34,9 @@ public abstract class BaseFeatureFragment extends SettingsPreferenceFragment
     @Override
     public boolean onPreferenceClick(Preference preference) {
         if ("pref_open_settings".equals(preference.getKey())) {
-            AppIntents.openSettings(requireContext(), openTarget());
+            if (!AppIntents.openSettings(requireContext(), openTarget()) && isAdded()) {
+                Toast.makeText(requireContext(), "无法打开目标页面，请检查对应系统应用是否可用", Toast.LENGTH_SHORT).show();
+            }
             return true;
         }
         return false;
