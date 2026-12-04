@@ -162,14 +162,29 @@ jobs:
           git_hash="$(git rev-parse --short HEAD)"
           build_time="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
           commit_msg="$(git log -1 --pretty=%s)"
+          base_ver="$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
           if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then
             ver_name="${GITHUB_REF_NAME#v}"
           else
-            ver_name="0.1.0-dev.${version_code}"
+            ver_name="${base_ver}-dev.${version_code}"
           fi
           sha256="$(sha256sum "$apk_path" | awk '{print $1}')"
           size_bytes="$(stat -c %s "$apk_path")"
           release_page_url="$(if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"; else echo "https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"; fi)"
+
+          prev_tag=""
+          tag_notes=""
+          commit_log=""
+          if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then
+            prev_tag="$(git tag --merged HEAD --list 'v*' --sort=-v:refname | grep -vx "${GITHUB_REF_NAME}" | head -n1 || true)"
+            tag_notes="$(git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}" || true)"
+            if [ -n "$prev_tag" ]; then
+              commit_log="$(git log "${prev_tag}..HEAD" --pretty=format:'- `%h` %s (%an, %ad)' --date=short)"
+            else
+              commit_log="$(git log --pretty=format:'- `%h` %s (%an, %ad)' --date=short)"
+            fi
+          fi
+
           VER_NAME="$ver_name" \
           VERSION_CODE="$version_code" \
           GIT_HASH="$git_hash" \
@@ -179,6 +194,11 @@ jobs:
           SIZE_BYTES="$size_bytes" \
           COMMIT_MSG="$commit_msg" \
           RELEASE_PAGE_URL="$release_page_url" \
+          PREV_TAG="$prev_tag" \
+          TAG_NAME="${GITHUB_REF_NAME:-}" \
+          GITHUB_REPO="${GITHUB_REPOSITORY}" \
+          TAG_NOTES="$tag_notes" \
+          COMMIT_LOG="$commit_log" \
           node -e '
             const fs = require("fs");
             const meta = {
@@ -194,6 +214,37 @@ jobs:
               releasePageUrl: process.env.RELEASE_PAGE_URL
             };
             fs.writeFileSync("app/build/outputs/apk/release/build-meta.json", JSON.stringify(meta, null, 2) + "\n");
+
+            const tagNotes = (process.env.TAG_NOTES || "").trim();
+            const commitLog = (process.env.COMMIT_LOG || "").trim();
+            const prevTag = (process.env.PREV_TAG || "").trim();
+            const tagName = (process.env.TAG_NAME || "").trim();
+            const repo = (process.env.GITHUB_REPO || "").trim();
+
+            const lines = [];
+            lines.push(`> Version Code: \`${meta.versionCode}\` · Commit: \`${meta.gitHash}\` · Build Time: \`${meta.buildTime} (UTC+8)\``);
+            lines.push(`> APK SHA-256: \`${meta.sha256}\``);
+            lines.push("");
+
+            if (tagNotes && /[\u4e00-\u9fa5]/.test(tagNotes) && /[A-Za-z]{4,}/.test(tagNotes) && tagNotes.includes("\n")) {
+              lines.push(tagNotes);
+            } else {
+              const items = commitLog ? commitLog.split("\n").filter(Boolean) : [`- ${meta.changelog}`];
+              lines.push("## 更新日志（中文）");
+              if (tagNotes) lines.push("", tagNotes);
+              lines.push("", ...items, "", "## Release Notes (English)", "");
+              lines.push(...items);
+            }
+
+            if (commitLog) {
+              const rangeLabel = prevTag ? `${prevTag}..${tagName}` : tagName;
+              lines.push("", `## 完整提交记录 / Complete Commit Log (${rangeLabel})`, "", commitLog);
+              if (prevTag && repo && tagName) {
+                lines.push("", `**Full Changelog**: https://github.com/${repo}/compare/${prevTag}...${tagName}`);
+              }
+            }
+
+            fs.writeFileSync("app/build/outputs/apk/release/release-body.md", lines.join("\n") + "\n");
           '
 
       - uses: actions/upload-artifact@v4
@@ -210,6 +261,7 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/release/SHA256SUMS
             app/build/outputs/apk/release/build-meta.json
+            app/build/outputs/apk/release/release-body.md
 
   release:
     needs: verify
@@ -227,9 +279,6 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          version_code="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("build-meta.json","utf8")).versionCode)')"
-          git_hash="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("build-meta.json","utf8")).gitHash)')"
-          echo "RELEASE_META_LINE=Version Code: ${version_code} · Commit: ${git_hash}" >> "$GITHUB_ENV"
           rm -f SHA256SUMS build-meta.json
           sha256sum *.apk > SHA256SUMS
           ls -l
@@ -237,9 +286,8 @@ jobs:
         with:
           name: HyperDusk ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
-          body: |
-            ${{ env.RELEASE_META_LINE }}
-          generate_release_notes: true
+          body_path: dist/release-body.md
+          generate_release_notes: false
           files: |
             dist/*.apk
             dist/SHA256SUMS
@@ -303,6 +351,7 @@ jobs:
 
           meta_json="release-dist/build-meta.json"
           channel="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).channel)' "$meta_json")"
+          version_name="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).versionName)' "$meta_json")"
           version_code="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).versionCode)' "$meta_json")"
           git_hash="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).gitHash)' "$meta_json")"
           apk_src="$(find release-dist -maxdepth 1 -name '*.apk' | head -n1)"
@@ -312,7 +361,8 @@ jobs:
             target_name="$(basename "$apk_src")"
           else
             target_dir="ci"
-            target_name="HyperDusk-0.1.0-c${version_code}-${git_hash}-release.apk"
+            base_ver="${version_name%-dev.*}"
+            target_name="HyperDusk-${base_ver}-c${version_code}-${git_hash}-release.apk"
           fi
 
           rm -f "pages-work/files/${target_dir}"/*.apk "pages-work/files/${target_dir}/SHA256SUMS"

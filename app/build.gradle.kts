@@ -47,7 +47,7 @@ android {
         minSdk = 37
         targetSdk = 37
         versionCode = gitCommitCount
-        versionName = "0.1.0"
+        versionName = "0.1.1"
 
         val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss").apply {
             timeZone = TimeZone.getTimeZone("Asia/Shanghai")
