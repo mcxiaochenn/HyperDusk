@@ -16,4 +16,24 @@
         <item>1</item>
         <item>2</item>
     </string-array>
+
+    <string-array name="update_channel_entries">
+        <item>稳定版</item>
+        <item>开发版</item>
+    </string-array>
+
+    <string-array name="update_channel_values">
+        <item>stable</item>
+        <item>ci</item>
+    </string-array>
+
+    <string-array name="update_mirror_entries">
+        <item>中国大陆</item>
+        <item>全球</item>
+    </string-array>
+
+    <string-array name="update_mirror_values">
+        <item>cn</item>
+        <item>global</item>
+    </string-array>
 </resources>

@@ -24,10 +24,9 @@ import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.about.controller.AboutAnimationController;
 import com.mcxiaochen.hyperdusk.common.log.AndroidLog;
 import com.mcxiaochen.hyperdusk.common.view.CubicEaseOutInterpolater;
-import com.mcxiaochen.hyperdusk.utils.AppIntents;
+import com.mcxiaochen.hyperdusk.update.UpdateDialogHelper;
 import com.mcxiaochen.hyperdusk.utils.SettingsFeatures;
 
-import fan.appcompat.app.AlertDialog;
 import fan.cardview.HyperCardView;
 import fan.core.utils.DisplayUtils;
 import fan.core.utils.MiuiBlurUtils;
@@ -35,8 +34,6 @@ import fan.device.DeviceUtils;
 import fan.internal.utils.ViewUtils;
 
 public class VersionCard extends FrameLayout implements View.OnClickListener {
-
-    private static final String RELEASES_URL = "https://github.com/mcxiaochenn/HyperDusk/releases";
 
     private View mActionBar;
     private View mCardClickView;
@@ -112,7 +109,7 @@ public class VersionCard extends FrameLayout implements View.OnClickListener {
     }
 
     public void refreshVersionName() {
-        mVersionName = "v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.GIT_HASH + ")";
+        mVersionName = "v" + BuildConfig.VERSION_NAME + " (#" + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")";
         if (!TextUtils.isEmpty(mVersionName) && mVersionNameText != null) {
             mVersionNameText.setText(mVersionName);
         }
@@ -125,20 +122,7 @@ public class VersionCard extends FrameLayout implements View.OnClickListener {
 
     @Override
     public void onClick(View v) {
-        showCheckUpdateDialog();
-    }
-
-    private void showCheckUpdateDialog() {
-        Context context = getContext();
-        if (context == null) {
-            return;
-        }
-        new AlertDialog.Builder(context)
-            .setTitle("检查更新")
-            .setMessage("当前版本：v" + BuildConfig.VERSION_NAME + " (" + BuildConfig.GIT_HASH + ")\n\n应用内检查更新功能将在下一轮版本中接入，目前可前往 GitHub Releases 查看最新发布。")
-            .setPositiveButton("前往 Releases", (dialog, which) -> AppIntents.openUrl(context, RELEASES_URL))
-            .setNegativeButton("关闭", null)
-            .show();
+        UpdateDialogHelper.checkAndShow(getContext());
     }
 
     @Override

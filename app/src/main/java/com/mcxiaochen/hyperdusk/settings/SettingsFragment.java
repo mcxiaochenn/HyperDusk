@@ -14,22 +14,28 @@ import androidx.preference.Preference;
 import androidx.preference.SwitchPreference;
 
 import com.mcxiaochen.hyperdusk.Application;
+import com.mcxiaochen.hyperdusk.BuildConfig;
 import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.common.base.BasePreferenceFragment;
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys;
 import com.mcxiaochen.hyperdusk.ui.HomePageActivity;
 import com.mcxiaochen.hyperdusk.ui.Refreshable;
+import com.mcxiaochen.hyperdusk.update.UpdateConfig;
+import com.mcxiaochen.hyperdusk.update.UpdateDialogHelper;
 import com.mcxiaochen.hyperdusk.utils.AppIntents;
 import com.mcxiaochen.hyperdusk.utils.ScopeRestartDialog;
 
 import fan.internal.utils.ViewUtils;
+import fan.preference.DropDownPreference;
 
-/** 设置标签：直接复用 HyperCeiler BasePreferenceFragment 架构，绑定 HyperDusk 模块与显示开关。 */
+/** 设置标签：直接复用 HyperCeiler BasePreferenceFragment 架构，绑定 HyperDusk 模块、更新与显示开关。 */
 public class SettingsFragment extends BasePreferenceFragment
     implements Preference.OnPreferenceClickListener, Refreshable {
 
     private SwitchPreference mFloatBottomPreference;
+    private DropDownPreference mUpdateChannelPreference;
+    private DropDownPreference mUpdateMirrorPreference;
 
     @Override
     public int getPreferenceScreenResId() {
@@ -38,9 +44,31 @@ public class SettingsFragment extends BasePreferenceFragment
 
     @Override
     public void initPrefs() {
+        UpdateConfig.ensureInitialized(requireContext());
         bind("pref_restart_scopes");
         bind("pref_accessibility");
         bind("pref_refresh_status");
+        bind("pref_check_update");
+
+        mUpdateChannelPreference = findPreference(HyperDuskKeys.PREF_UPDATE_CHANNEL);
+        if (mUpdateChannelPreference != null) {
+            mUpdateChannelPreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                if (newValue instanceof String channel) {
+                    preference.setSummary(UpdateConfig.getChannelSummary(channel));
+                }
+                return true;
+            });
+        }
+
+        mUpdateMirrorPreference = findPreference(HyperDuskKeys.PREF_UPDATE_MIRROR);
+        if (mUpdateMirrorPreference != null) {
+            mUpdateMirrorPreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                if (newValue instanceof String mirror) {
+                    preference.setSummary(UpdateConfig.getMirrorSummary(mirror));
+                }
+                return true;
+            });
+        }
 
         mFloatBottomPreference = findPreference(HomePageActivity.PREF_FLOAT_NAV);
         if (mFloatBottomPreference != null) {
@@ -101,6 +129,22 @@ public class SettingsFragment extends BasePreferenceFragment
             }
             active.setSummary(enabled + " / " + HyperDuskKeys.FEATURE_KEYS.size());
         }
+        String channel = UpdateConfig.getChannel();
+        if (mUpdateChannelPreference != null) {
+            mUpdateChannelPreference.setValue(channel);
+            mUpdateChannelPreference.setSummary(UpdateConfig.getChannelSummary(channel));
+        }
+        if (getContext() != null) {
+            String mirror = UpdateConfig.getMirror(getContext());
+            if (mUpdateMirrorPreference != null) {
+                mUpdateMirrorPreference.setValue(mirror);
+                mUpdateMirrorPreference.setSummary(UpdateConfig.getMirrorSummary(mirror));
+            }
+        }
+        Preference checkUpdate = findPreference("pref_check_update");
+        if (checkUpdate != null) {
+            checkUpdate.setSummary("当前版本：v" + BuildConfig.VERSION_NAME + " (#" + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")");
+        }
     }
 
     @Override
@@ -117,6 +161,9 @@ public class SettingsFragment extends BasePreferenceFragment
             case "pref_refresh_status":
                 updateStatus();
                 toast("已刷新模块状态");
+                return true;
+            case "pref_check_update":
+                UpdateDialogHelper.checkAndShow(requireContext());
                 return true;
             default:
                 return false;

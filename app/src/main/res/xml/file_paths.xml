@@ -19,6 +19,9 @@
   -->
 <paths>
     <cache-path
+        name="updates"
+        path="updates/" />
+    <cache-path
         name="log_export"
         path="log_export/" />
     <cache-path

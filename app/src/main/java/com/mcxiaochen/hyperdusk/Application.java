@@ -16,6 +16,7 @@ import android.util.Log;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
+import com.mcxiaochen.hyperdusk.update.UpdateConfig;
 
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
@@ -35,6 +36,7 @@ public class Application extends fan.app.Application implements XposedServiceHel
     public void onCreate() {
         super.onCreate();
         PrefsBridge.initForApp(this);
+        UpdateConfig.ensureInitialized(this);
         try {
             XposedServiceHelper.registerListener(this);
             Log.i(TAG, "XposedServiceHelper listener registered");

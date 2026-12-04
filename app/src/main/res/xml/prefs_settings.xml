@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory android:title="模块">
         <SwitchPreference
             android:defaultValue="true"
@@ -32,6 +33,22 @@
             android:key="ui.float_navigation"
             android:summary="启用 HyperCeiler 风格悬浮胶囊底栏"
             android:title="悬浮底部导航栏" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="更新">
+        <fan.preference.DropDownPreference
+            android:key="update.channel"
+            android:title="更新通道"
+            app:entries="@array/update_channel_entries"
+            app:entryValues="@array/update_channel_values" />
+        <fan.preference.DropDownPreference
+            android:key="update.mirror"
+            android:title="更新渠道"
+            app:entries="@array/update_mirror_entries"
+            app:entryValues="@array/update_mirror_values" />
+        <Preference
+            android:key="pref_check_update"
+            android:summary="点击检查最新版本"
+            android:title="检查更新" />
     </PreferenceCategory>
     <PreferenceCategory android:title="系统快捷入口">
         <Preference

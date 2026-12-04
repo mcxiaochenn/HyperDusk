@@ -330,6 +330,18 @@ public class PrefsBridge {
     // --- 读取方法 (自动根据当前环境切换读取源) ---
 
     /**
+     * 判断指定配置项是否已在本地持久化或处于 Hook 缓存中。
+     */
+    public static boolean contains(String key) {
+        String rKey = wrap(key);
+        if (sHookCache.containsKey(rKey)) {
+            return true;
+        }
+        SharedPreferences impl = getImpl();
+        return impl != null && impl.contains(rKey);
+    }
+
+    /**
      * 读取布尔值
      */
     public static boolean getBoolean(String key) {

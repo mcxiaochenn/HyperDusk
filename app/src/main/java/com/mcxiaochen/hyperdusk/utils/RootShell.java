@@ -11,7 +11,10 @@ import android.util.Log;
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -28,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 public final class RootShell {
 
     private static final long COMMAND_TIMEOUT_SECONDS = 8L;
+    private static final long INSTALL_TIMEOUT_SECONDS = 60L;
 
     private RootShell() {
     }
@@ -111,9 +115,73 @@ public final class RootShell {
         return true;
     }
 
-    private static boolean hasRootAccess() {
+    public static boolean hasRootAccess() {
         String output = execSu("id");
         return output != null && output.contains("uid=0");
+    }
+
+    /**
+     * 通过 Root 权限流式执行 {@code pm install -r -d -S <size>} 静默安装 APK。
+     * 若未授权或安装失败，调用方应自动降级到系统包安装器。
+     */
+    public static Result installApk(File apkFile) {
+        if (apkFile == null || !apkFile.isFile() || apkFile.length() <= 0L) {
+            return new Result(false, false, Collections.emptyList(), Collections.emptyList(), "安装包文件无效");
+        }
+        if (!hasRootAccess()) {
+            return new Result(false, true, Collections.emptyList(), Collections.emptyList(), "未获取到 Root 权限");
+        }
+        long length = apkFile.length();
+        Process process = null;
+        try {
+            process = new ProcessBuilder("su", "-c", "pm install -r -d -S " + length)
+                .redirectErrorStream(true)
+                .start();
+            final Process startedProcess = process;
+            final StringBuilder sb = new StringBuilder();
+            Thread outputReader = new Thread(() -> {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(startedProcess.getInputStream()))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (sb.length() > 0) sb.append('\n');
+                        sb.append(line);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }, "hyperdusk-su-install-read");
+            outputReader.setDaemon(true);
+            outputReader.start();
+
+            try (FileInputStream in = new FileInputStream(apkFile);
+                 OutputStream out = process.getOutputStream()) {
+                byte[] buffer = new byte[16 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, read);
+                }
+                out.flush();
+            }
+            if (!process.waitFor(INSTALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return new Result(false, false, Collections.emptyList(), Collections.emptyList(), "静默安装超时");
+            }
+            outputReader.join(1000L);
+            String output = sb.toString().trim();
+            boolean success = process.exitValue() == 0 && output.contains("Success");
+            return new Result(
+                success,
+                false,
+                Collections.emptyList(),
+                Collections.emptyList(),
+                success ? "静默安装完成" : (output.isEmpty() ? "pm install exit=" + process.exitValue() : output)
+            );
+        } catch (Throwable t) {
+            Log.w(HyperDuskKeys.TAG, "su installApk failed", t);
+            return new Result(false, false, Collections.emptyList(), Collections.emptyList(),
+                t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
+        } finally {
+            if (process != null) process.destroy();
+        }
     }
 
     private static boolean runSu(String command) {

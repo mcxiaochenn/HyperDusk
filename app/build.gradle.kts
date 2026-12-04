@@ -11,6 +11,15 @@ plugins {
 
 val apkId = "HyperDusk"
 val gitHash: String by lazy { runGitCommand("rev-parse", "--short", "HEAD") ?: "unknown" }
+val gitCommitCount: Int by lazy {
+    runGitCommand("rev-list", "--count", "HEAD")?.toIntOrNull()?.coerceAtLeast(1) ?: 2
+}
+val updateChannel: String by lazy {
+    val raw = (findProperty("updateChannel") as? String)
+        ?: providers.environmentVariable("HYPERDUSK_UPDATE_CHANNEL").orNull
+        ?: "ci"
+    if (raw.equals("stable", ignoreCase = true)) "stable" else "ci"
+}
 
 fun runGitCommand(vararg args: String): String? = runCatching {
     ProcessBuilder(listOf("git") + args)
@@ -37,7 +46,7 @@ android {
         applicationId = namespace
         minSdk = 37
         targetSdk = 37
-        versionCode = 2
+        versionCode = gitCommitCount
         versionName = "0.1.0"
 
         val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss").apply {
@@ -46,6 +55,10 @@ android {
 
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
         buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
+        buildConfigField("String", "UPDATE_CHANNEL", "\"$updateChannel\"")
+        buildConfigField("String", "GITHUB_REPO", "\"mcxiaochenn/HyperDusk\"")
+        buildConfigField("String", "CN_UPDATE_BASE_URL", "\"https://hyperdusk.mcxiaochen.top\"")
+        buildConfigField("String", "GLOBAL_PAGES_RAW_BASE_URL", "\"https://raw.githubusercontent.com/mcxiaochenn/HyperDusk/pages\"")
     }
 
     buildFeatures {

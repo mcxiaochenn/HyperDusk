@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-body);
+    background-color: var(--surface-0);
+    color: var(--foreground);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--surface-0);
+    color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.dusk-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(60rem 36rem at 12% -6%, oklch(from var(--accent) l c h / 0.12), transparent 65%),
+    radial-gradient(52rem 32rem at 92% 18%, oklch(from var(--accent-bright) l c h / 0.09), transparent 60%),
+    radial-gradient(48rem 32rem at 50% 100%, oklch(from var(--accent-dim) l c h / 0.08), transparent 65%),
+    var(--surface-0);
+}
+
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm), var(--glass-highlight);
+  transition: border-color 0.18s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.18s cubic-bezier(0.2, 0, 0, 1),
+    transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.glass-card-interactive:hover {
+  border-color: var(--accent);
+  box-shadow: var(--glass-hover-shadow), var(--glass-highlight);
+  transform: translateY(-2px);
+}
+
+.glass-pill {
+  background: var(--glass-dropdown-bg);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-md), var(--glass-highlight);
+}
+
+.dashed-divider {
+  border: none;
+  border-top: 1px dashed var(--glass-border);
+}

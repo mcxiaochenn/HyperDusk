@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HyperDusk · 为 HyperOS 打造的轻量原生 Xposed 模块</title>
+    <meta
+      name="description"
+      content="HyperDusk 是一款面向 Xiaomi HyperOS 的轻量原生 Xposed 模块，支持稳定版与 CI 开发版双通道分发，统一签名无缝切换。"
+    />
+    <link rel="preconnect" href="https://cn-font.claude-code-best.win" crossorigin="anonymous" />
+    <link
+      rel="stylesheet"
+      href="https://cn-font.claude-code-best.win/packages/hcqyt/dist/ChillRoundFRegular/result.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cn-font.claude-code-best.win/packages/hcqyt/dist/ChillRoundFBold/result.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cn-font.claude-code-best.win/packages/maple-mono-cn/dist/MapleMono-CN-Regular/result.css"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('hyperdusk-theme');
+          var dark =
+            saved === 'dark' ||
+            (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

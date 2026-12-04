@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -76,7 +78,16 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build debug and release APKs
-        run: ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            channel="stable"
+          else
+            channel="ci"
+          fi
+          echo "HYPERDUSK_CHANNEL=$channel" >> "$GITHUB_ENV"
+          ./gradlew :app:assembleDebug :app:assembleRelease "-PupdateChannel=$channel" --stacktrace
 
       - name: Verify APK signing certificates
         shell: bash
@@ -141,6 +152,50 @@ jobs:
           (cd app/build/outputs/apk/debug && sha256sum *.apk) | tee app/build/outputs/apk/debug/SHA256SUMS
           (cd app/build/outputs/apk/release && sha256sum *.apk) | tee app/build/outputs/apk/release/SHA256SUMS
 
+      - name: Generate release metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk_path="$(find app/build/outputs/apk/release -name '*.apk' | head -n1)"
+          apk_file="$(basename "$apk_path")"
+          version_code="$(git rev-list --count HEAD)"
+          git_hash="$(git rev-parse --short HEAD)"
+          build_time="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
+          commit_msg="$(git log -1 --pretty=%s)"
+          if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then
+            ver_name="${GITHUB_REF_NAME#v}"
+          else
+            ver_name="0.1.0-dev.${version_code}"
+          fi
+          sha256="$(sha256sum "$apk_path" | awk '{print $1}')"
+          size_bytes="$(stat -c %s "$apk_path")"
+          release_page_url="$(if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"; else echo "https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"; fi)"
+          VER_NAME="$ver_name" \
+          VERSION_CODE="$version_code" \
+          GIT_HASH="$git_hash" \
+          BUILD_TIME="$build_time" \
+          APK_FILE="$apk_file" \
+          SHA256="$sha256" \
+          SIZE_BYTES="$size_bytes" \
+          COMMIT_MSG="$commit_msg" \
+          RELEASE_PAGE_URL="$release_page_url" \
+          node -e '
+            const fs = require("fs");
+            const meta = {
+              channel: process.env.HYPERDUSK_CHANNEL || "ci",
+              versionName: process.env.VER_NAME,
+              versionCode: Number(process.env.VERSION_CODE),
+              gitHash: process.env.GIT_HASH,
+              buildTime: process.env.BUILD_TIME,
+              sourceFileName: process.env.APK_FILE,
+              sha256: process.env.SHA256,
+              sizeBytes: Number(process.env.SIZE_BYTES),
+              changelog: process.env.COMMIT_MSG,
+              releasePageUrl: process.env.RELEASE_PAGE_URL
+            };
+            fs.writeFileSync("app/build/outputs/apk/release/build-meta.json", JSON.stringify(meta, null, 2) + "\n");
+          '
+
       - uses: actions/upload-artifact@v4
         with:
           name: hyperdusk-debug
@@ -154,6 +209,7 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/apk/release/SHA256SUMS
+            app/build/outputs/apk/release/build-meta.json
 
   release:
     needs: verify
@@ -171,13 +227,130 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          rm -f SHA256SUMS
+          version_code="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("build-meta.json","utf8")).versionCode)')"
+          git_hash="$(node -e 'console.log(JSON.parse(require("fs").readFileSync("build-meta.json","utf8")).gitHash)')"
+          echo "RELEASE_META_LINE=Version Code: ${version_code} · Commit: ${git_hash}" >> "$GITHUB_ENV"
+          rm -f SHA256SUMS build-meta.json
           sha256sum *.apk > SHA256SUMS
           ls -l
       - uses: softprops/action-gh-release@v2
         with:
           name: HyperDusk ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
+          body: |
+            ${{ env.RELEASE_META_LINE }}
+          generate_release_notes: true
           files: |
             dist/*.apk
             dist/SHA256SUMS
+
+  publish_pages:
+    needs: verify
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Build website frontend
+        working-directory: src/website
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npm run build
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hyperdusk-release
+          path: release-dist
+
+      - name: Publish website and APK files to pages branch
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          remote_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads origin pages >/dev/null 2>&1; then
+            git clone --branch pages --single-branch "$remote_url" pages-work
+          else
+            mkdir -p pages-work
+            git -C pages-work init -b pages
+            git -C pages-work remote add origin "$remote_url"
+          fi
+
+          # Preserve /files and optional CNAME while refreshing static website files
+          find pages-work -mindepth 1 -maxdepth 1 ! -name '.git' ! -name 'files' ! -name 'CNAME' -exec rm -rf {} +
+          cp -r src/website/dist/. pages-work/
+          touch pages-work/.nojekyll
+          mkdir -p pages-work/files/release pages-work/files/ci
+
+          meta_json="release-dist/build-meta.json"
+          channel="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).channel)' "$meta_json")"
+          version_code="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).versionCode)' "$meta_json")"
+          git_hash="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).gitHash)' "$meta_json")"
+          apk_src="$(find release-dist -maxdepth 1 -name '*.apk' | head -n1)"
+
+          if [ "$channel" = "stable" ]; then
+            target_dir="release"
+            target_name="$(basename "$apk_src")"
+          else
+            target_dir="ci"
+            target_name="HyperDusk-0.1.0-c${version_code}-${git_hash}-release.apk"
+          fi
+
+          rm -f "pages-work/files/${target_dir}"/*.apk "pages-work/files/${target_dir}/SHA256SUMS"
+          cp "$apk_src" "pages-work/files/${target_dir}/${target_name}"
+          (cd "pages-work/files/${target_dir}" && sha256sum *.apk > SHA256SUMS)
+
+          node -e '
+            const fs = require("fs");
+            const meta = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            const manifestPath = process.argv[2];
+            const targetDir = process.argv[3];
+            const targetName = process.argv[4];
+            let manifest = { schemaVersion: 1, updatedAt: "", channels: {} };
+            if (fs.existsSync(manifestPath)) {
+              try {
+                manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+              } catch (_) {}
+            }
+            manifest.schemaVersion = 1;
+            manifest.updatedAt = meta.buildTime;
+            manifest.channels = manifest.channels || {};
+            manifest.channels[meta.channel] = {
+              versionName: meta.versionName,
+              versionCode: meta.versionCode,
+              gitHash: meta.gitHash,
+              buildTime: meta.buildTime,
+              fileName: targetName,
+              downloadUrl: `files/${targetDir}/${targetName}`,
+              sha256: meta.sha256,
+              sizeBytes: meta.sizeBytes,
+              changelog: meta.changelog,
+              releasePageUrl: meta.releasePageUrl
+            };
+            fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+          ' "$meta_json" "pages-work/files/updates.json" "$target_dir" "$target_name"
+
+          cd pages-work
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(pages): publish website & ${channel} #${version_code} (${git_hash})"
+            git push -u origin pages
+          else
+            echo "No changes to publish on pages branch."
+          fi

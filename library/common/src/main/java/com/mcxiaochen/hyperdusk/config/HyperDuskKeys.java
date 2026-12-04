@@ -30,6 +30,10 @@ public final class HyperDuskKeys {
     /** 模块全局总开关。 */
     public static final String PREF_MODULE_ENABLED = "module.enabled";
 
+    /** 应用内更新配置（通道：stable/ci；渠道：cn/global）。 */
+    public static final String PREF_UPDATE_CHANNEL = "update.channel";
+    public static final String PREF_UPDATE_MIRROR = "update.mirror";
+
     /** 子功能独立开关 key（RemotePreferences）。 */
     public static final String FEATURE_BACK_TAP_TORCH = "feature.back_tap_torch.enabled";
     public static final String FEATURE_VOLUME_UP_DOUBLE_CLICK = "feature.volume_up_double_click.enabled";
