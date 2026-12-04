@@ -184,9 +184,9 @@ jobs:
               tag_notes="$(git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}" || true)"
             fi
             if [ -n "$prev_tag" ]; then
-              commit_log="$(git log "${prev_tag}..HEAD" --pretty=format:'- `%h` %s (%an, %ad)' --date=short)"
+              commit_log="$(git log "${prev_tag}..HEAD" --pretty=format:"- [%h](https://github.com/${GITHUB_REPOSITORY}/commit/%H) %s (%an, %ad)" --date=short)"
             else
-              commit_log="$(git log --pretty=format:'- `%h` %s (%an, %ad)' --date=short)"
+              commit_log="$(git log --pretty=format:"- [%h](https://github.com/${GITHUB_REPOSITORY}/commit/%H) %s (%an, %ad)" --date=short)"
             fi
           fi
 
@@ -202,6 +202,7 @@ jobs:
           PREV_TAG="$prev_tag" \
           TAG_NAME="${GITHUB_REF_NAME:-}" \
           GITHUB_REPO="${GITHUB_REPOSITORY}" \
+          FULL_SHA="${GITHUB_SHA:-}" \
           TAG_NOTES="$tag_notes" \
           COMMIT_LOG="$commit_log" \
           node -e '
@@ -225,9 +226,11 @@ jobs:
             const prevTag = (process.env.PREV_TAG || "").trim();
             const tagName = (process.env.TAG_NAME || "").trim();
             const repo = (process.env.GITHUB_REPO || "").trim();
+            const fullSha = (process.env.FULL_SHA || "").trim();
+            const commitRef = fullSha && repo ? `[${meta.gitHash}](https://github.com/${repo}/commit/${fullSha})` : `\`${meta.gitHash}\``;
 
             const lines = [];
-            lines.push(`> Version Code: \`${meta.versionCode}\` · Commit: \`${meta.gitHash}\` · Build Time: \`${meta.buildTime} (UTC+8)\``);
+            lines.push(`> Version Code: \`${meta.versionCode}\` · Commit: ${commitRef} · Build Time: \`${meta.buildTime} (UTC+8)\``);
             lines.push(`> APK SHA-256: \`${meta.sha256}\``);
             lines.push("");
 

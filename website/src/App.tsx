@@ -159,7 +159,19 @@ function ChannelCard({
                     border: '1px solid var(--border)',
                   }}
                 >
-                  #{release.versionCode} · {release.gitHash || 'HEAD'}
+                  #{release.versionCode} ·{' '}
+                  {release.gitHash ? (
+                    <a
+                      href={`https://github.com/mcxiaochenn/HyperDusk/commit/${release.gitHash}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline decoration-dotted underline-offset-2 transition-opacity hover:opacity-80"
+                    >
+                      {release.gitHash}
+                    </a>
+                  ) : (
+                    'HEAD'
+                  )}
                 </span>
               </div>
               <span className="text-xs font-medium" style={{ color: 'var(--foreground-secondary)' }}>
