@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 12:49:21",
+  "updatedAt": "2026-12-04 13:14:05",
   "channels": {
     "ci": {
-      "versionName": "0.1.1-dev.57",
-      "versionCode": 57,
-      "gitHash": "3b363e1",
-      "buildTime": "2026-12-04 12:49:21",
-      "fileName": "HyperDusk-0.1.1-c57-3b363e1-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.1-c57-3b363e1-release.apk",
-      "sha256": "58b5962a248c622378c070f2f4cca171235d751efdd26bbb1acefe35a51b981a",
-      "sizeBytes": 2714092,
-      "changelog": "fix(ci): fetch annotated tag notes and support docs/releases notes files",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/3b363e159de4ac9a57ef457ba17648c2d493b5ee"
+      "versionName": "0.1.1-dev.58",
+      "versionCode": 58,
+      "gitHash": "c03fcde",
+      "buildTime": "2026-12-04 13:14:05",
+      "fileName": "HyperDusk-0.1.1-c58-c03fcde-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.1-c58-c03fcde-release.apk",
+      "sha256": "6d394893eed06930f7379b6f0492a844e7b6cd9857a9290f88bf10c5d9ec4b85",
+      "sizeBytes": 2885142,
+      "changelog": "feat(ui): move app info into DeviceInfo-styled subpage and restore developer avatar card",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/c03fcde2c90bdaecc9c0149c61a5d0dc751c69fe"
     },
     "stable": {
       "versionName": "0.1.1",
