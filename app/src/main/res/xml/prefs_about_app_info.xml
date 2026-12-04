@@ -2,6 +2,7 @@
 <!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
     <com.mcxiaochen.hyperdusk.prefs.LayoutPreference
+        android:enabled="false"
         android:key="pref_app_info_card"
         android:layout="@layout/app_info_card"
         android:selectable="false" />

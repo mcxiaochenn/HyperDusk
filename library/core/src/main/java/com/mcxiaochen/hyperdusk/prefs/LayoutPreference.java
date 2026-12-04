@@ -20,6 +20,7 @@ package com.mcxiaochen.hyperdusk.prefs;
 
 import android.content.Context;
 import android.content.res.TypedArray;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -36,9 +37,11 @@ import androidx.preference.PreferenceViewHolder;
 
 import com.mcxiaochen.hyperdusk.core.R;
 
+import fan.animation.Folme;
+import fan.preference.FolmeAnimationController;
 import fan.preference.PreferenceStyle;
 
-public class LayoutPreference extends Preference implements PreferenceStyle {
+public class LayoutPreference extends Preference implements FolmeAnimationController, PreferenceStyle {
 
     private int mLayoutResId;
     private CharSequence mTtitle;
@@ -119,9 +122,18 @@ public class LayoutPreference extends Preference implements PreferenceStyle {
     @Override
     public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
         View itemView = holder.itemView;
-        itemView.setOnClickListener(mClickListener);
-        itemView.setFocusable(isSelectable());
-        itemView.setClickable(isSelectable());
+        boolean interactive = isSelectable() && isEnabled();
+        if (interactive) {
+            itemView.setOnClickListener(mClickListener);
+        } else {
+            Folme.clean(itemView);
+            itemView.setOnClickListener(null);
+            itemView.setBackgroundColor(Color.TRANSPARENT);
+            itemView.setForeground(null);
+            itemView.setStateListAnimator(null);
+        }
+        itemView.setFocusable(interactive);
+        itemView.setClickable(interactive);
         FrameLayout frameLayout = (FrameLayout) itemView;
         frameLayout.removeAllViews();
         ViewGroup viewGroup = (ViewGroup) mRootView.getParent();
@@ -131,7 +143,7 @@ public class LayoutPreference extends Preference implements PreferenceStyle {
 
     @Override
     public boolean isTouchAnimationEnable() {
-        return true;
+        return isSelectable() && isEnabled();
     }
 
     @Override
