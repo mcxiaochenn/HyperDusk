@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 12:34:48",
+  "updatedAt": "2026-12-04 12:38:10",
   "channels": {
     "ci": {
-      "versionName": "0.1.0-dev.54",
-      "versionCode": 54,
-      "gitHash": "b1e14fe",
-      "buildTime": "2026-12-04 12:34:48",
-      "fileName": "HyperDusk-0.1.0-c54-b1e14fe-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.0-c54-b1e14fe-release.apk",
-      "sha256": "7a63a259a7d87e09f04b980f7196902dfb961b8ce1c6457fbde2ecbd7ae64f5b",
-      "sizeBytes": 2713748,
-      "changelog": "fix(manifest): declare VIBRATE permission for MIUIX overscroll haptic feedback",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/b1e14fed578ed4f34ddf8cd7e9d508287c2b3861"
+      "versionName": "0.1.0-dev.55",
+      "versionCode": 55,
+      "gitHash": "af3f0d5",
+      "buildTime": "2026-12-04 12:38:10",
+      "fileName": "HyperDusk-0.1.0-c55-af3f0d5-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.0-c55-af3f0d5-release.apk",
+      "sha256": "9755deb5e09852f492ca65841b1461374e23b1da3d02c47b825bede810f777bd",
+      "sizeBytes": 2714076,
+      "changelog": "fix(intents): add package queries and ThemeManager VIEW_HOME/proxy fallbacks",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/af3f0d52ffd062412d2b61fad539ad2a15c8c88b"
     },
     "stable": {
       "versionName": "0.1.0",
