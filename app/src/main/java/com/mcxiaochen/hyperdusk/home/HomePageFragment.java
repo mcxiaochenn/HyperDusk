@@ -214,7 +214,7 @@ public class HomePageFragment extends BasePreferenceFragment implements Refresha
         super.onViewInflated(view, savedInstanceState);
         ActionBar actionBar = getActionBar();
         if (actionBar != null) {
-            actionBar.setTitle(R.string.app_name);
+            actionBar.setTitle(com.mcxiaochen.hyperdusk.core.R.string.app_name);
         }
         setExtraHorizontalPaddingEnable(true);
         mNestedHeaderLayout = view.findViewById(R.id.nestedheaderlayout);
