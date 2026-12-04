@@ -9,6 +9,7 @@
 -keep class com.mcxiaochen.hyperdusk.about.** { *; }
 -keep class com.mcxiaochen.hyperdusk.settings.** { *; }
 -keep class com.mcxiaochen.hyperdusk.dashboard.** { *; }
+-keep class com.mcxiaochen.hyperdusk.search.** { *; }
 -keep class fan.** { *; }
 -keep class com.fan.** { *; }
 -keepclassmembers class fan.preference.PreferenceFragment {
