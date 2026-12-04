@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 12:20:31",
+  "updatedAt": "2026-12-04 12:24:13",
   "channels": {
     "ci": {
-      "versionName": "0.1.0-dev.52",
-      "versionCode": 52,
-      "gitHash": "57fcc81",
-      "buildTime": "2026-12-04 12:20:31",
-      "fileName": "HyperDusk-0.1.0-c52-57fcc81-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.0-c52-57fcc81-release.apk",
-      "sha256": "7428530e04d96632b53e4791a57071784882316283123b390e03a2bbb2371fc2",
-      "sizeBytes": 2713714,
-      "changelog": "fix(ci): resolve pages remote URL directly in publish_pages and serialize deploys",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/57fcc81ad05cfb011adf5870aa9ea7a50596e114"
+      "versionName": "0.1.0-dev.53",
+      "versionCode": 53,
+      "gitHash": "e016a4e",
+      "buildTime": "2026-12-04 12:24:13",
+      "fileName": "HyperDusk-0.1.0-c53-e016a4e-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.0-c53-e016a4e-release.apk",
+      "sha256": "ede85b4fcfd1563aa7a01c3c6146ed5724b5bf1d25a2ec0f5f707a5a0a4fcb92",
+      "sizeBytes": 2713744,
+      "changelog": "docs(readme): update features, in-app updater, website, and repo structure",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/e016a4efdf8aa99dd067790d0b6856417096988e"
     },
     "stable": {
       "versionName": "0.1.0",
