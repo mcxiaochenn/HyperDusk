@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 11:33:41",
+  "updatedAt": "2026-12-04 12:19:44",
   "channels": {
     "ci": {
       "versionName": "0.1.0-dev.51",
@@ -13,6 +13,18 @@
       "sizeBytes": 2713774,
       "changelog": "feat(update): add in-app updater, channels/mirrors, root installer, and Dusklight website demo",
       "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/d5e5b1932e53567b8b2c88ec97f69aaf5367ddf3"
+    },
+    "stable": {
+      "versionName": "0.1.0",
+      "versionCode": 52,
+      "gitHash": "57fcc81",
+      "buildTime": "2026-12-04 12:19:44",
+      "fileName": "HyperDusk-0.1.0-release.apk",
+      "downloadUrl": "files/release/HyperDusk-0.1.0-release.apk",
+      "sha256": "26145f2ffb6a37f756eec663df0952b0aa64528c185684397e3db6cad21ed85b",
+      "sizeBytes": 2713664,
+      "changelog": "fix(ci): resolve pages remote URL directly in publish_pages and serialize deploys",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/releases/tag/v0.1.0"
     }
   }
 }
