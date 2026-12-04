@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 14:02:12",
+  "updatedAt": "2026-12-04 14:01:53",
   "channels": {
     "ci": {
-      "versionName": "0.1.1-dev.61",
-      "versionCode": 61,
-      "gitHash": "d1609a8",
-      "buildTime": "2026-12-04 13:42:02",
-      "fileName": "HyperDusk-0.1.1-c61-d1609a8-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.1-c61-d1609a8-release.apk",
-      "sha256": "431736cdbac6c2dfd041bffeef56fe47b9601d46e61d0d4d728902032c41261a",
-      "sizeBytes": 2856694,
-      "changelog": "fix(ui): use fitCenter on developer avatar ImageView so circular PNG is not clipped",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/d1609a88e7e3222c44317df68f096f94a0c83901"
+      "versionName": "0.1.2-dev.62",
+      "versionCode": 62,
+      "gitHash": "f41723f",
+      "buildTime": "2026-12-04 14:01:53",
+      "fileName": "HyperDusk-0.1.2-c62-f41723f-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.2-c62-f41723f-release.apk",
+      "sha256": "28383ce5ce3097daf19f7fe90b7ace7512c05cebfa1c56e17a48e74b496ccf2f",
+      "sizeBytes": 2856691,
+      "changelog": "chore(release): bump versionName to 0.1.2 and hyperlink commit hashes in release notes",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/f41723f4975dfc90ba752cc34e86214fd5821b07"
     },
     "stable": {
       "versionName": "0.1.2",
