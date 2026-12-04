@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 12:45:30",
+  "updatedAt": "2026-12-04 12:45:40",
   "channels": {
     "ci": {
-      "versionName": "0.1.0-dev.55",
-      "versionCode": 55,
-      "gitHash": "af3f0d5",
-      "buildTime": "2026-12-04 12:38:10",
-      "fileName": "HyperDusk-0.1.0-c55-af3f0d5-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.0-c55-af3f0d5-release.apk",
-      "sha256": "9755deb5e09852f492ca65841b1461374e23b1da3d02c47b825bede810f777bd",
-      "sizeBytes": 2714076,
-      "changelog": "fix(intents): add package queries and ThemeManager VIEW_HOME/proxy fallbacks",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/af3f0d52ffd062412d2b61fad539ad2a15c8c88b"
+      "versionName": "0.1.1-dev.56",
+      "versionCode": 56,
+      "gitHash": "046b40d",
+      "buildTime": "2026-12-04 12:45:40",
+      "fileName": "HyperDusk-0.1.1-c56-046b40d-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.1-c56-046b40d-release.apk",
+      "sha256": "98c0570f55b1d90b78258be0c19ac1ab5f97a54d19fadb053f775fa7641209a9",
+      "sizeBytes": 2714095,
+      "changelog": "chore(release): bump versionName to 0.1.1 and automate bilingual release notes",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/046b40d6104830fcb65c73e789cd84cb6e0c15d6"
     },
     "stable": {
       "versionName": "0.1.1",
