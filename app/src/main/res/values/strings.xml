@@ -25,7 +25,8 @@
     <string name="search_history_clear_description">Clean search history</string>
     <string name="revert">Revert</string>
     <string name="custom_order_title">Custom</string>
-    <string name="app_version_update">New Version</string>
+    <string name="app_version_update">Check for Updates</string>
+    <string name="about_copy_right" translatable="false">© 2026 HyperDusk Contributors · UI by HyperCeiler</string>
     <string name="developer_build">DEV</string>
     <string name="device_name">Device Name</string>
     <string name="app_device_version_parameters">OS Version</string>

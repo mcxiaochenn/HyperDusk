@@ -6,49 +6,34 @@
  */
 package com.mcxiaochen.hyperdusk.settings;
 
-import android.os.Bundle;
-import android.view.View;
+import android.graphics.Rect;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.preference.Preference;
-import androidx.recyclerview.widget.RecyclerView;
+import androidx.preference.SwitchPreference;
 
 import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.R;
+import com.mcxiaochen.hyperdusk.common.base.BasePreferenceFragment;
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys;
-import com.mcxiaochen.hyperdusk.dashboard.SettingsPreferenceFragment;
 import com.mcxiaochen.hyperdusk.ui.HomePageActivity;
 import com.mcxiaochen.hyperdusk.ui.Refreshable;
 import com.mcxiaochen.hyperdusk.utils.AppIntents;
 import com.mcxiaochen.hyperdusk.utils.ScopeRestartDialog;
 
-/** 设置标签：模块状态、界面偏好、作用域重启与系统入口。 */
-public class SettingsFragment extends SettingsPreferenceFragment implements Preference.OnPreferenceClickListener, Refreshable {
+import fan.internal.utils.ViewUtils;
+
+/** 设置标签：直接复用 HyperCeiler BasePreferenceFragment 架构，绑定 HyperDusk 模块与显示开关。 */
+public class SettingsFragment extends BasePreferenceFragment
+    implements Preference.OnPreferenceClickListener, Refreshable {
+
+    private SwitchPreference mFloatBottomPreference;
 
     @Override
     public int getPreferenceScreenResId() {
         return R.xml.prefs_settings;
-    }
-
-    @Override
-    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        super.onViewCreated(view, savedInstanceState);
-        RecyclerView listView = getListView();
-        if (listView != null) {
-            listView.setClipToPadding(false);
-            listView.setPadding(
-                listView.getPaddingLeft(),
-                listView.getPaddingTop(),
-                listView.getPaddingRight(),
-                getResources().getDimensionPixelSize(R.dimen.my_card_bottom)
-            );
-            if (getParentFragment() instanceof fan.appcompat.app.Fragment parent) {
-                parent.registerCoordinateScrollView(listView);
-            }
-        }
     }
 
     @Override
@@ -57,20 +42,24 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
         bind("pref_accessibility");
         bind("pref_refresh_status");
 
-        Preference floatNav = findPreference(HomePageActivity.PREF_FLOAT_NAV);
-        if (floatNav != null) {
-            floatNav.setOnPreferenceChangeListener((pref, newValue) -> {
-                if (newValue instanceof Boolean && getActivity() instanceof HomePageActivity activity) {
-                    activity.updateNavigationStyle((Boolean) newValue);
+        mFloatBottomPreference = findPreference(HomePageActivity.PREF_FLOAT_NAV);
+        if (mFloatBottomPreference != null) {
+            mFloatBottomPreference.setChecked(PrefsBridge.getBoolean(HomePageActivity.PREF_FLOAT_NAV, false));
+            mFloatBottomPreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                if (newValue instanceof Boolean enabled && getActivity() instanceof HomePageActivity activity) {
+                    activity.updateNavigationStyle(enabled);
                 }
                 return true;
             });
         }
+        updateStatus();
     }
 
     private void bind(String key) {
         Preference preference = findPreference(key);
-        if (preference != null) preference.setOnPreferenceClickListener(this);
+        if (preference != null) {
+            preference.setOnPreferenceClickListener(this);
+        }
     }
 
     @Override
@@ -84,28 +73,43 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
         updateStatus();
     }
 
+    @Override
+    public void onContentInsetChanged(Rect rect) {
+        super.onContentInsetChanged(rect);
+        if (getListView() != null) {
+            ViewUtils.RelativePadding relativePadding = new ViewUtils.RelativePadding(getListView());
+            boolean isLayoutRtl = ViewUtils.isLayoutRtl(getListView());
+            relativePadding.start += isLayoutRtl ? rect.right : rect.left;
+            relativePadding.end += isLayoutRtl ? rect.left : rect.right;
+            relativePadding.bottom = rect.top;
+            relativePadding.applyToView(getListView());
+        }
+    }
+
     private void updateStatus() {
         Preference framework = findPreference("pref_framework_status");
-        if (framework != null) framework.setSummary(Application.getFrameworkSummary());
-        Preference module = findPreference("pref_module_enabled");
-        if (module != null) module.setSummary("关闭后三项功能立即停用");
+        if (framework != null) {
+            framework.setSummary(Application.getFrameworkSummary());
+        }
         Preference active = findPreference("pref_active_features");
         if (active != null) {
             int enabled = 0;
             for (String key : HyperDuskKeys.FEATURE_KEYS) {
-                if (PrefsBridge.getBoolean(key, true)) enabled++;
+                if (PrefsBridge.getBoolean(key, true)) {
+                    enabled++;
+                }
             }
             active.setSummary(enabled + " / " + HyperDuskKeys.FEATURE_KEYS.size());
         }
     }
 
     @Override
-    public boolean onPreferenceClick(Preference preference) {
+    public boolean onPreferenceClick(@NonNull Preference preference) {
         String key = preference.getKey();
         if (key == null) return false;
         switch (key) {
             case "pref_restart_scopes":
-                confirmRestart();
+                ScopeRestartDialog.show(requireContext());
                 return true;
             case "pref_accessibility":
                 AppIntents.openSettings(requireContext(), "accessibility");
@@ -119,11 +123,9 @@ public class SettingsFragment extends SettingsPreferenceFragment implements Pref
         }
     }
 
-    private void confirmRestart() {
-        ScopeRestartDialog.show(requireContext());
-    }
-
     private void toast(String text) {
-        if (isAdded()) Toast.makeText(requireContext(), text, Toast.LENGTH_SHORT).show();
+        if (isAdded()) {
+            Toast.makeText(requireContext(), text, Toast.LENGTH_SHORT).show();
+        }
     }
 }

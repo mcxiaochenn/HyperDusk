@@ -3,15 +3,23 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
     <PreferenceCategory android:title="应用信息">
         <Preference
+            android:key="pref_framework_status"
+            android:selectable="false"
+            android:clickable="false"
+            android:title="Xposed 框架状态" />
+        <Preference
             android:key="pref_about_build_time"
             android:selectable="false"
+            android:clickable="false"
             android:title="构建时间" />
         <Preference
             android:selectable="false"
+            android:clickable="false"
             android:summary="com.mcxiaochen.hyperdusk"
             android:title="包名" />
         <Preference
             android:selectable="false"
+            android:clickable="false"
             android:summary="AGPL-3.0"
             android:title="许可证" />
     </PreferenceCategory>
@@ -34,4 +42,5 @@
             android:summary="界面与偏好设置基础设施来自 HyperCeiler（AGPL-3.0）"
             android:title="HyperCeiler" />
     </PreferenceCategory>
+    <PreferenceCategory android:layout="@layout/preference_copyright" />
 </PreferenceScreen>

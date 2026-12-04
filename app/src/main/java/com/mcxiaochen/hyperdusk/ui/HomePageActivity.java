@@ -13,14 +13,15 @@ import android.os.Bundle;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.preference.Preference;
 import androidx.fragment.app.Fragment;
-
+import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.viewpager.widget.ViewPagerCompat;
 
 import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.R;
+import com.mcxiaochen.hyperdusk.about.AboutPageFragment;
+import com.mcxiaochen.hyperdusk.about.AboutSettingsFragment;
 import com.mcxiaochen.hyperdusk.common.utils.PrefsBridge;
 import com.mcxiaochen.hyperdusk.home.HomePageFragment;
 import com.mcxiaochen.hyperdusk.home.SubSettingLauncher;
@@ -28,13 +29,14 @@ import com.mcxiaochen.hyperdusk.home.adapter.HomeContentAdapter;
 import com.mcxiaochen.hyperdusk.home.widget.NavigationStyle;
 import com.mcxiaochen.hyperdusk.home.widget.SwitchManager;
 import com.mcxiaochen.hyperdusk.home.widget.SwitchMediator;
+import com.mcxiaochen.hyperdusk.settings.SettingsFragment;
 import com.mcxiaochen.hyperdusk.settings.SettingsPageFragment;
 
 import fan.appcompat.app.AppCompatActivity;
 import fan.preference.PreferenceFragment;
 import fan.viewpager.widget.ViewPager;
 
-/** 三标签宿主：主页 / 设置 / 关于，底栏支持标准与悬浮胶囊两种样式。 */
+/** 三标签宿主：直接对齐 HyperCeiler HomePageActivity（主页 / 设置 / 关于）。 */
 public class HomePageActivity extends AppCompatActivity
     implements PreferenceFragment.OnPreferenceStartFragmentCallback {
 
@@ -56,8 +58,8 @@ public class HomePageActivity extends AppCompatActivity
     private void setupNavigation() {
         mSwitchManager = new SwitchManager(findViewById(R.id.container));
         boolean isFloating = PrefsBridge.getBoolean(PREF_FLOAT_NAV, false);
-        mSwitchManager.addSwitchView(R.menu.bottom_nav_menu,
-            isFloating ? NavigationStyle.CAPSULE_ICON : NavigationStyle.BOTTOM_LABEL);
+        NavigationStyle initialStyle = isFloating ? NavigationStyle.CAPSULE_ICON : NavigationStyle.BOTTOM_LABEL;
+        mSwitchManager.addSwitchView(R.menu.bottom_nav_menu, initialStyle);
 
         mViewPager = findViewById(R.id.vp_fragments);
         rebuildContentPages();
@@ -82,16 +84,20 @@ public class HomePageActivity extends AppCompatActivity
         mContentAdapter = new HomeContentAdapter(this);
         mContentAdapter.addFragment(new HomePageFragment());
         mContentAdapter.addFragment(new SettingsPageFragment());
-        mContentAdapter.addFragment(new AboutTabFragment());
+        mContentAdapter.addFragment(new AboutPageFragment());
         mViewPager.setAdapter(mContentAdapter);
         mViewPager.setOffscreenPageLimit(3);
     }
 
     private void restoreCurrentPage(@Nullable Bundle savedInstanceState) {
-        if (savedInstanceState == null || mViewPager == null) return;
+        if (savedInstanceState == null || mViewPager == null) {
+            return;
+        }
         int current = savedInstanceState.getInt(STATE_CURRENT_PAGE, 0);
         mViewPager.setCurrentItem(current, false);
-        if (mSwitchManager != null) mSwitchManager.setSelectedPosition(current, false);
+        if (mSwitchManager != null) {
+            mSwitchManager.setSelectedPosition(current, false);
+        }
     }
 
     @Override
@@ -102,7 +108,6 @@ public class HomePageActivity extends AppCompatActivity
         refreshCurrentTab();
     }
 
-    /** 允许设置页开关即时刷新底栏形态（标准 ↔ 悬浮胶囊）。 */
     public void updateNavigationStyle(boolean isFloating) {
         if (mSwitchManager != null) {
             mSwitchManager.setFloatingStyle(isFloating);
@@ -117,8 +122,10 @@ public class HomePageActivity extends AppCompatActivity
 
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
+        if (mViewPager != null) {
+            outState.putInt(STATE_CURRENT_PAGE, mViewPager.getCurrentItem());
+        }
         super.onSaveInstanceState(outState);
-        if (mViewPager != null) outState.putInt(STATE_CURRENT_PAGE, mViewPager.getCurrentItem());
     }
 
     private final Runnable mStatusRefresh = this::refreshCurrentTab;
@@ -127,9 +134,9 @@ public class HomePageActivity extends AppCompatActivity
         if (mViewPager == null || mContentAdapter == null) return;
         Fragment fragment = mContentAdapter.getFragment(mViewPager.getCurrentItem());
         if (fragment == null || !fragment.isAdded()) return;
-        if (fragment instanceof Refreshable) ((Refreshable) fragment).refreshStatus();
-        else if (fragment instanceof AboutTabFragment) ((AboutTabFragment) fragment).refreshChildStatus();
-        else if (fragment instanceof SettingsPageFragment) ((SettingsPageFragment) fragment).refreshChildStatus();
+        if (fragment instanceof Refreshable refreshable) {
+            refreshable.refreshStatus();
+        }
     }
 
     public SwitchManager getSwitchManager() {
@@ -139,12 +146,17 @@ public class HomePageActivity extends AppCompatActivity
     @Override
     public boolean onPreferenceStartFragment(@NonNull PreferenceFragmentCompat caller, @NonNull Preference pref) {
         String fragment = pref.getFragment();
-        if (fragment == null || fragment.isEmpty()) return false;
-        new SubSettingLauncher(this)
-            .setDestination(fragment)
-            .setTitleText(pref.getTitle())
-            .setIsSecondLayerPage(true)
-            .launch();
-        return true;
+        if (fragment == null || fragment.isEmpty()) {
+            return false;
+        }
+        if (caller instanceof SettingsFragment || caller instanceof AboutSettingsFragment || !fragment.isEmpty()) {
+            new SubSettingLauncher(this)
+                .setDestination(fragment)
+                .setTitleText(pref.getTitle())
+                .setIsSecondLayerPage(true)
+                .launch();
+            return true;
+        }
+        return false;
     }
 }

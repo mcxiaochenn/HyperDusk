@@ -21,7 +21,7 @@
     <string name="search_history_clear_description">清除搜尋記錄</string>
     <string name="revert">還原</string>
     <string name="custom_order_title">自訂</string>
-    <string name="app_version_update">有新版本</string>
+    <string name="app_version_update">檢查更新</string>
     <string name="developer_build">開發版</string>
     <string name="device_name">裝置名稱</string>
     <string name="app_device_version_parameters">OS 版本</string>
