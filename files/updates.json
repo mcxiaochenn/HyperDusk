@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 13:35:07",
+  "updatedAt": "2026-12-04 13:42:02",
   "channels": {
     "ci": {
-      "versionName": "0.1.1-dev.60",
-      "versionCode": 60,
-      "gitHash": "2cdb067",
-      "buildTime": "2026-12-04 13:35:07",
-      "fileName": "HyperDusk-0.1.1-c60-2cdb067-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.1-c60-2cdb067-release.apk",
-      "sha256": "a553f4efe8310449addf0cec264389a76f03982bcbe7c23f5776b98b0f84f40b",
-      "sizeBytes": 2856715,
-      "changelog": "fix(ui): crop developer avatar to smooth circular PNG",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/2cdb067e02817915a2fc5d54b94fd04354c42f14"
+      "versionName": "0.1.1-dev.61",
+      "versionCode": 61,
+      "gitHash": "d1609a8",
+      "buildTime": "2026-12-04 13:42:02",
+      "fileName": "HyperDusk-0.1.1-c61-d1609a8-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.1-c61-d1609a8-release.apk",
+      "sha256": "431736cdbac6c2dfd041bffeef56fe47b9601d46e61d0d4d728902032c41261a",
+      "sizeBytes": 2856694,
+      "changelog": "fix(ui): use fitCenter on developer avatar ImageView so circular PNG is not clipped",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/d1609a88e7e3222c44317df68f096f94a0c83901"
     },
     "stable": {
       "versionName": "0.1.1",
