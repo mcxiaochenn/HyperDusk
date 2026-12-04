@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 12:19:44",
+  "updatedAt": "2026-12-04 12:20:31",
   "channels": {
     "ci": {
-      "versionName": "0.1.0-dev.51",
-      "versionCode": 51,
-      "gitHash": "d5e5b19",
-      "buildTime": "2026-12-04 11:33:41",
-      "fileName": "HyperDusk-0.1.0-c51-d5e5b19-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.0-c51-d5e5b19-release.apk",
-      "sha256": "fff2cf6d8f07502bfc4dbaf2ea4acf6513f2dfa260cb39d85cd3438b1235042c",
-      "sizeBytes": 2713774,
-      "changelog": "feat(update): add in-app updater, channels/mirrors, root installer, and Dusklight website demo",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/d5e5b1932e53567b8b2c88ec97f69aaf5367ddf3"
+      "versionName": "0.1.0-dev.52",
+      "versionCode": 52,
+      "gitHash": "57fcc81",
+      "buildTime": "2026-12-04 12:20:31",
+      "fileName": "HyperDusk-0.1.0-c52-57fcc81-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.0-c52-57fcc81-release.apk",
+      "sha256": "7428530e04d96632b53e4791a57071784882316283123b390e03a2bbb2371fc2",
+      "sizeBytes": 2713714,
+      "changelog": "fix(ci): resolve pages remote URL directly in publish_pages and serialize deploys",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/57fcc81ad05cfb011adf5870aa9ea7a50596e114"
     },
     "stable": {
       "versionName": "0.1.0",
