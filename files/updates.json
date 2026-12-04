@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 13:27:30",
+  "updatedAt": "2026-12-04 13:35:07",
   "channels": {
     "ci": {
-      "versionName": "0.1.1-dev.59",
-      "versionCode": 59,
-      "gitHash": "d475a19",
-      "buildTime": "2026-12-04 13:27:30",
-      "fileName": "HyperDusk-0.1.1-c59-d475a19-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.1-c59-d475a19-release.apk",
-      "sha256": "10f2b63ea9a976010e29e3558e3ec01318ca98a8d6bfc34e51eee7f2863baded",
-      "sizeBytes": 2845879,
-      "changelog": "fix(ui): use GitHub developer avatar and disable touch highlight on non-selectable LayoutPreference",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/d475a195afa49d21058c8344f8f0e1dadf573588"
+      "versionName": "0.1.1-dev.60",
+      "versionCode": 60,
+      "gitHash": "2cdb067",
+      "buildTime": "2026-12-04 13:35:07",
+      "fileName": "HyperDusk-0.1.1-c60-2cdb067-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.1-c60-2cdb067-release.apk",
+      "sha256": "a553f4efe8310449addf0cec264389a76f03982bcbe7c23f5776b98b0f84f40b",
+      "sizeBytes": 2856715,
+      "changelog": "fix(ui): crop developer avatar to smooth circular PNG",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/2cdb067e02817915a2fc5d54b94fd04354c42f14"
     },
     "stable": {
       "versionName": "0.1.1",
