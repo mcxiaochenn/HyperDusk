@@ -9,16 +9,6 @@
             android:summary="关闭后三项功能立即停用"
             android:title="模块总开关" />
         <Preference
-            android:key="pref_framework_status"
-            android:selectable="false"
-            android:clickable="false"
-            android:title="框架连接" />
-        <Preference
-            android:key="pref_active_features"
-            android:selectable="false"
-            android:clickable="false"
-            android:title="已开启子功能" />
-        <Preference
             android:key="pref_restart_scopes"
             android:summary="重启全部作用域以重新加载 Hook（需要 Root 权限）"
             android:title="重启作用域" />

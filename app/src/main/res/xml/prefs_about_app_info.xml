@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.mcxiaochen.hyperdusk.prefs.LayoutPreference
+        android:key="pref_app_info_card"
+        android:layout="@layout/app_info_card"
+        android:selectable="false" />
+
+    <PreferenceCategory android:title="操作">
+        <Preference
+            android:key="pref_copy_app_info"
+            android:summary="将版本号、框架状态、子功能与构建信息复制到剪贴板"
+            android:title="复制全部应用信息" />
+        <Preference
+            android:key="pref_app_info_refresh"
+            android:summary="重新读取框架服务与已开启子功能状态"
+            android:title="刷新状态" />
+    </PreferenceCategory>
+</PreferenceScreen>

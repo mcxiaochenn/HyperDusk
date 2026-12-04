@@ -13,7 +13,6 @@ import androidx.annotation.NonNull;
 import androidx.preference.Preference;
 import androidx.preference.SwitchPreference;
 
-import com.mcxiaochen.hyperdusk.Application;
 import com.mcxiaochen.hyperdusk.BuildConfig;
 import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.common.base.BasePreferenceFragment;
@@ -115,20 +114,6 @@ public class SettingsFragment extends BasePreferenceFragment
     }
 
     private void updateStatus() {
-        Preference framework = findPreference("pref_framework_status");
-        if (framework != null) {
-            framework.setSummary(Application.getFrameworkSummary());
-        }
-        Preference active = findPreference("pref_active_features");
-        if (active != null) {
-            int enabled = 0;
-            for (String key : HyperDuskKeys.FEATURE_KEYS) {
-                if (PrefsBridge.getBoolean(key, true)) {
-                    enabled++;
-                }
-            }
-            active.setSummary(enabled + " / " + HyperDuskKeys.FEATURE_KEYS.size());
-        }
         String channel = UpdateConfig.getChannel();
         if (mUpdateChannelPreference != null) {
             mUpdateChannelPreference.setValue(channel);

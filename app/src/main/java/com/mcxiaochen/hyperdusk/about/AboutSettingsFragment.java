@@ -22,7 +22,6 @@ import androidx.preference.Preference;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.mcxiaochen.hyperdusk.Application;
-import com.mcxiaochen.hyperdusk.BuildConfig;
 import com.mcxiaochen.hyperdusk.R;
 import com.mcxiaochen.hyperdusk.about.controller.BgEffectController;
 import com.mcxiaochen.hyperdusk.about.widget.DeviceInfoCard;
@@ -49,6 +48,7 @@ import fan.springback.view.SpringBackLayout;
 public class AboutSettingsFragment extends BasePreferenceFragment
     implements View.OnScrollChangeListener, Preference.OnPreferenceClickListener, Refreshable {
 
+    private static final String DEVELOPER_BLOG = "https://blog.mcxiaochen.top";
     private static final String PROJECT_HOME = "https://github.com/mcxiaochenn/HyperDusk";
     private static final String PROJECT_ISSUES = PROJECT_HOME + "/issues";
     private static final String UPSTREAM = "https://github.com/ReChronoRain/HyperCeiler";
@@ -117,6 +117,7 @@ public class AboutSettingsFragment extends BasePreferenceFragment
 
     @Override
     public void initPrefs() {
+        bind("pref_about_developer");
         bind("pref_about_project");
         bind("pref_about_issues");
         bind("pref_about_upstream");
@@ -132,13 +133,9 @@ public class AboutSettingsFragment extends BasePreferenceFragment
     }
 
     private void updateStatus() {
-        Preference framework = findPreference("pref_framework_status");
-        if (framework != null) {
-            framework.setSummary(Application.getFrameworkSummary());
-        }
-        Preference buildTime = findPreference("pref_about_build_time");
-        if (buildTime != null) {
-            buildTime.setSummary(BuildConfig.BUILD_TIME + " (" + BuildConfig.GIT_HASH + ")");
+        Preference appInfo = findPreference("pref_about_app_info");
+        if (appInfo != null) {
+            appInfo.setSummary(Application.getFrameworkSummary() + " · 已开启 " + AppInfoFragment.formatActiveFeatures());
         }
     }
 
@@ -429,6 +426,8 @@ public class AboutSettingsFragment extends BasePreferenceFragment
         String key = preference.getKey();
         if (key == null) return false;
         switch (key) {
+            case "pref_about_developer":
+                return AppIntents.openUrl(requireContext(), DEVELOPER_BLOG);
             case "pref_about_project":
                 return AppIntents.openUrl(requireContext(), PROJECT_HOME);
             case "pref_about_issues":
