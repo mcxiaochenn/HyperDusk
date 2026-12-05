@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05 11:39:17",
+  "updatedAt": "2026-12-05 11:50:04",
   "channels": {
     "ci": {
       "versionName": "0.1.2-dev.63",
@@ -15,16 +15,16 @@
       "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/ff6bcf80d2f4e99d21acffb9cdf69a343eb7adc9"
     },
     "stable": {
-      "versionName": "0.1.2",
-      "versionCode": 62,
-      "gitHash": "f41723f",
-      "buildTime": "2026-12-04 14:02:12",
-      "fileName": "HyperDusk-0.1.2-release.apk",
-      "downloadUrl": "files/release/HyperDusk-0.1.2-release.apk",
-      "sha256": "2dca856392517cbe31d8c7daabbe0d3f744ace635b413f3473ed5c04b35a49d8",
-      "sizeBytes": 2856768,
-      "changelog": "chore(release): bump versionName to 0.1.2 and hyperlink commit hashes in release notes",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/releases/tag/v0.1.2"
+      "versionName": "0.1.3",
+      "versionCode": 64,
+      "gitHash": "24758f4",
+      "buildTime": "2026-12-05 11:50:04",
+      "fileName": "HyperDusk-0.1.3-release.apk",
+      "downloadUrl": "files/release/HyperDusk-0.1.3-release.apk",
+      "sha256": "7a7118a02b225c2246ebc1954d5ad9a42bcc4f490037ea1d17c39975e483e676",
+      "sizeBytes": 2865428,
+      "changelog": "chore(release): bump versionName to 0.1.3 and prefix commit log authors with @",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/releases/tag/v0.1.3"
     }
   }
 }
