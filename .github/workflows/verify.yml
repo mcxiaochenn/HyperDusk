@@ -184,9 +184,9 @@ jobs:
               tag_notes="$(git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}" || true)"
             fi
             if [ -n "$prev_tag" ]; then
-              commit_log="$(git log "${prev_tag}..HEAD" --pretty=format:"- [%h](https://github.com/${GITHUB_REPOSITORY}/commit/%H) %s (%an, %ad)" --date=short)"
+              commit_log="$(git log "${prev_tag}..HEAD" --pretty=format:"- [%h](https://github.com/${GITHUB_REPOSITORY}/commit/%H) %s (@%an, %ad)" --date=short)"
             else
-              commit_log="$(git log --pretty=format:"- [%h](https://github.com/${GITHUB_REPOSITORY}/commit/%H) %s (%an, %ad)" --date=short)"
+              commit_log="$(git log --pretty=format:"- [%h](https://github.com/${GITHUB_REPOSITORY}/commit/%H) %s (@%an, %ad)" --date=short)"
             fi
           fi
 
