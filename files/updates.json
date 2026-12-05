@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-04 14:01:53",
+  "updatedAt": "2026-12-05 11:39:17",
   "channels": {
     "ci": {
-      "versionName": "0.1.2-dev.62",
-      "versionCode": 62,
-      "gitHash": "f41723f",
-      "buildTime": "2026-12-04 14:01:53",
-      "fileName": "HyperDusk-0.1.2-c62-f41723f-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.2-c62-f41723f-release.apk",
-      "sha256": "28383ce5ce3097daf19f7fe90b7ace7512c05cebfa1c56e17a48e74b496ccf2f",
-      "sizeBytes": 2856691,
-      "changelog": "chore(release): bump versionName to 0.1.2 and hyperlink commit hashes in release notes",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/f41723f4975dfc90ba752cc34e86214fd5821b07"
+      "versionName": "0.1.2-dev.63",
+      "versionCode": 63,
+      "gitHash": "ff6bcf8",
+      "buildTime": "2026-12-05 11:39:17",
+      "fileName": "HyperDusk-0.1.2-c63-ff6bcf8-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.2-c63-ff6bcf8-release.apk",
+      "sha256": "a00998c08fba6a6efa9a08d1ae8488addfb4a7202101ddca316ca60773397f72",
+      "sizeBytes": 2865416,
+      "changelog": "fix(ui): replace non-selectable placeholder preferences with status card and NotePreference",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/ff6bcf80d2f4e99d21acffb9cdf69a343eb7adc9"
     },
     "stable": {
       "versionName": "0.1.2",
