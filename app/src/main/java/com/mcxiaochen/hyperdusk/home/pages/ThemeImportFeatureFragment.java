@@ -23,6 +23,6 @@ public class ThemeImportFeatureFragment extends BaseFeatureFragment {
 
     @Override
     protected void bindStatus() {
-        setSummary("pref_theme_scope", "仅限本地 SD 卡导入 (.mtz)");
+        // 作用范围与边界说明已由底部 NotePreference 静态展示，无需在状态卡中占位。
     }
 }

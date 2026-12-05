@@ -45,6 +45,7 @@ public class LayoutPreference extends Preference implements FolmeAnimationContro
 
     private int mLayoutResId;
     private CharSequence mTtitle;
+    private CharSequence mSummary;
 
     private Drawable mBackground;
 
@@ -83,28 +84,33 @@ public class LayoutPreference extends Preference implements FolmeAnimationContro
 
     private void init(Context context, AttributeSet attrs, int defStyleAttr) {
         TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.LayoutPreference, defStyleAttr, 0);
-        mLayoutResId = a.getResourceId(R.styleable.LayoutPreference_android_layout, 0);
+        mLayoutResId = a.getResourceId(R.styleable.LayoutPreference_android_layout, getDefaultLayoutResource());
         if (mLayoutResId == 0) throw new IllegalArgumentException("LayoutPreference requires a layout to be defined");
         mTtitle = a.getText(R.styleable.LayoutPreference_android_title);
+        mSummary = a.getText(R.styleable.LayoutPreference_android_summary);
         mBackground = a.getDrawable(R.styleable.LayoutPreference_android_background);
         a.recycle();
         setView(LayoutInflater.from(getContext()).inflate(mLayoutResId, null, false));
     }
 
+    protected int getDefaultLayoutResource() {
+        return 0;
+    }
 
     private void setView(View view) {
         setLayoutResource(R.layout.preference_layout_frame);
         mRootView = view;
-        setLayoutTitle(mTtitle);
+        setLayoutText(android.R.id.title, mTtitle);
+        setLayoutText(android.R.id.summary, mSummary);
         setLayoutBackground(mBackground);
         setShouldDisableView(false);
     }
 
-    private void setLayoutTitle(CharSequence title) {
-        TextView titleView = findViewById(android.R.id.title);
-        if (titleView != null && !TextUtils.isEmpty(title)) {
-            titleView.setText(title);
-            titleView.setVisibility(View.VISIBLE);
+    private void setLayoutText(int viewId, CharSequence text) {
+        TextView textView = findViewById(viewId);
+        if (textView != null && !TextUtils.isEmpty(text)) {
+            textView.setText(text);
+            textView.setVisibility(View.VISIBLE);
         }
     }
 
@@ -128,12 +134,18 @@ public class LayoutPreference extends Preference implements FolmeAnimationContro
         } else {
             Folme.clean(itemView);
             itemView.setOnClickListener(null);
+            itemView.setOnTouchListener(null);
+            itemView.setPressed(false);
             itemView.setBackgroundColor(Color.TRANSPARENT);
             itemView.setForeground(null);
             itemView.setStateListAnimator(null);
         }
         itemView.setFocusable(interactive);
         itemView.setClickable(interactive);
+        CharSequence title = !TextUtils.isEmpty(getTitle()) ? getTitle() : mTtitle;
+        CharSequence summary = !TextUtils.isEmpty(getSummary()) ? getSummary() : mSummary;
+        setLayoutText(android.R.id.title, title);
+        setLayoutText(android.R.id.summary, summary);
         FrameLayout frameLayout = (FrameLayout) itemView;
         frameLayout.removeAllViews();
         ViewGroup viewGroup = (ViewGroup) mRootView.getParent();

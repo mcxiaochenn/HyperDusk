@@ -25,6 +25,7 @@
     <declare-styleable name="LayoutPreference">
         <attr name="android:layout" />
         <attr name="android:title" />
+        <attr name="android:summary" />
         <attr name="android:background" />
     </declare-styleable>
 

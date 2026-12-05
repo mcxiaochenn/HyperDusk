@@ -24,7 +24,11 @@ public class BackTapFeatureFragment extends BaseFeatureFragment {
 
     @Override
     protected void bindStatus() {
-        setSummary("pref_back_double", ModuleInfo.backDoubleTapAction(requireContext()));
-        setSummary("pref_back_triple", ModuleInfo.backTripleTapAction(requireContext()));
+        bindStatusCard(
+            "轻敲两下",
+            ModuleInfo.backDoubleTapAction(requireContext()),
+            "轻敲三下",
+            ModuleInfo.backTripleTapAction(requireContext())
+        );
     }
 }

@@ -24,6 +24,6 @@ public class VolumeUpFeatureFragment extends BaseFeatureFragment {
 
     @Override
     protected void bindStatus() {
-        setSummary("pref_current_action", ModuleInfo.volumeUpAction(requireContext()));
+        bindStatusCard("当前绑定动作", ModuleInfo.volumeUpAction(requireContext()), null, null);
     }
 }

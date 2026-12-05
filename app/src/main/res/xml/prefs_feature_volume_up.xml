@@ -8,26 +8,22 @@
             android:summary="灭屏（含 AOD）时双击音量上键执行所选动作，亮屏与通话中不触发"
             android:title="启用「双击音量上键」" />
     </PreferenceCategory>
-    <PreferenceCategory android:title="当前配置">
-        <Preference
-            android:key="pref_current_action"
-            android:selectable="false"
-            android:title="当前绑定动作" />
+
+    <com.mcxiaochen.hyperdusk.prefs.LayoutPreference
+        android:enabled="false"
+        android:key="pref_status_card"
+        android:layout="@layout/preference_feature_status_card"
+        android:selectable="false" />
+
+    <PreferenceCategory android:title="操作">
         <Preference
             android:key="pref_open_settings"
             android:summary="跳转系统「快捷手势」页面选择绑定动作"
             android:title="配置双击音量上键动作" />
     </PreferenceCategory>
-    <PreferenceCategory android:title="生效说明">
-        <Preference
-            android:key="pref_hint_open"
-            android:selectable="false"
-            android:summary="关闭开关后系统设置中将隐藏该入口，且功能立即停用；无需重启手机。"
-            android:title="界面入口" />
-        <Preference
-            android:key="pref_hint_trigger"
-            android:selectable="false"
-            android:summary="仅在灭屏且非通话或媒体播放时触发，保留正常音量步进。"
-            android:title="触发条件" />
-    </PreferenceCategory>
+
+    <com.mcxiaochen.hyperdusk.prefs.NotePreference
+        android:key="pref_feature_notes"
+        android:summary="• 界面入口：关闭开关后系统设置中将隐藏该入口，且功能立即停用；无需重启手机。&#10;• 触发条件：仅在灭屏且非通话或媒体播放时触发，保留正常音量步进。"
+        android:title="生效说明" />
 </PreferenceScreen>

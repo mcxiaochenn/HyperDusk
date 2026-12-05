@@ -12,6 +12,7 @@
 #}
 # --- AndroidX ---
 -keep class androidx.preference.** { *; }
+-keep class com.mcxiaochen.hyperdusk.prefs.** { *; }
 
 # --- HyperCeiler ---
 -keep class com.mcxiaochen.hyperdusk.hooker.** { *; }

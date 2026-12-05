@@ -8,22 +8,16 @@
             android:summary="仅对无在线商品 ID 的本地自制/导入主题放行校验"
             android:title="允许用户导入自己的主题" />
     </PreferenceCategory>
-    <PreferenceCategory android:title="当前配置">
-        <Preference
-            android:key="pref_theme_scope"
-            android:selectable="false"
-            android:summary="仅限本地 SD 卡导入 (.mtz)"
-            android:title="作用范围" />
+
+    <PreferenceCategory android:title="操作">
         <Preference
             android:key="pref_open_settings"
             android:summary="前往「我的 → 主题 → 从SD卡导入」选择本地 .mtz 主题包"
             android:title="打开主题商店" />
     </PreferenceCategory>
-    <PreferenceCategory android:title="生效说明">
-        <Preference
-            android:key="pref_hint_online"
-            android:selectable="false"
-            android:summary="不影响也不会破解在线商店已有资源（含付费主题）。"
-            android:title="边界" />
-    </PreferenceCategory>
+
+    <com.mcxiaochen.hyperdusk.prefs.NotePreference
+        android:key="pref_feature_notes"
+        android:summary="• 作用范围：仅限本地 SD 卡导入 (.mtz)。&#10;• 使用边界：不影响也不会破解在线商店已有资源（含付费主题）。"
+        android:title="生效说明" />
 </PreferenceScreen>
