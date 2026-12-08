@@ -240,6 +240,7 @@ public class HomePageFragment extends BasePreferenceFragment implements Refresha
             if (textView != null) {
                 textView.setHint(com.mcxiaochen.hyperdusk.core.R.string.search);
             }
+            syncSearchStubWidthWithCards();
         }
 
         mNestedHeaderLayout = view.findViewById(R.id.nestedheaderlayout);
@@ -400,20 +401,48 @@ public class HomePageFragment extends BasePreferenceFragment implements Refresha
         }
     }
 
+    private int mCurrentCardMargin = -1;
+
     @Override
     public void onExtraPaddingChanged(int extraHorizontalPadding) {
         super.onExtraPaddingChanged(extraHorizontalPadding);
         int margin = (int) (extraHorizontalPadding + (ContainerToken.PADDING_BASE_DP * 3 * getResources().getDisplayMetrics().density));
+        mCurrentCardMargin = margin;
         setExtraPadding(mListView, margin);
         setExtraPadding(mSearchResultListView, margin);
-        if (mAnchorView != null) {
-            FrameLayout frameLayout = mAnchorView.findViewById(fan.appcompat.R.id.search_mode_stub);
-            if (frameLayout != null) {
-                frameLayout.setPaddingRelative(margin, frameLayout.getPaddingTop(), margin, frameLayout.getPaddingBottom());
-            }
-        }
+        syncSearchStubWidthWithCards();
         if (mSearchListLayout != null) {
             mSearchListLayout.setPaddingRelative(margin, mSearchListLayout.getPaddingTop(), margin, mSearchListLayout.getPaddingBottom());
+        }
+    }
+
+    /**
+     * 校准首页搜索栏与下方菜单卡片的左右边缘宽度：
+     * MIUIX search_mode_stub 内部存在 4dp（PADDING_BASE_DP）附加内边距/外边距，
+     * 扣减该固有缩进后使搜索栏与 CardItemDecoration 卡片实现严格等宽。
+     */
+    private void syncSearchStubWidthWithCards() {
+        if (mAnchorView == null) return;
+        int cardMargin = mCurrentCardMargin >= 0
+            ? mCurrentCardMargin
+            : (int) (ContainerToken.PADDING_BASE_DP * 3 * getResources().getDisplayMetrics().density);
+        FrameLayout frameLayout = mAnchorView.findViewById(fan.appcompat.R.id.search_mode_stub);
+        if (frameLayout == null) return;
+
+        View inputArea = frameLayout.findViewById(android.R.id.inputArea);
+        int extraInset = mAnchorView.getPaddingStart();
+        if (inputArea != null && inputArea.getLayoutParams() instanceof ViewGroup.MarginLayoutParams mlp) {
+            extraInset += mlp.getMarginStart();
+        }
+        if (extraInset == 0 && inputArea != null && inputArea.getLeft() > frameLayout.getPaddingLeft()) {
+            extraInset = inputArea.getLeft() - frameLayout.getPaddingLeft();
+        }
+        if (extraInset == 0) {
+            extraInset = Math.round(ContainerToken.PADDING_BASE_DP * getResources().getDisplayMetrics().density);
+        }
+        int stubPadding = Math.max(0, cardMargin - extraInset);
+        if (frameLayout.getPaddingStart() != stubPadding || frameLayout.getPaddingEnd() != stubPadding) {
+            frameLayout.setPaddingRelative(stubPadding, frameLayout.getPaddingTop(), stubPadding, frameLayout.getPaddingBottom());
         }
     }
 

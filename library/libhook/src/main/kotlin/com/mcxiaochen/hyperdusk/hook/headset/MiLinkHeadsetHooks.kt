@@ -41,6 +41,10 @@ internal object MiLinkHeadsetHooks {
         "com.miui.headset.runtime.model.ThirdPartyHeadsetStrategy"
     private const val CLASS_ANC_BATTERY_CONTROLLER =
         "com.miui.headset.runtime.AncBatteryController"
+    private const val CLASS_PROFILE_CONTEXT =
+        "com.miui.headset.runtime.ProfileContext"
+    private const val CLASS_PROFILE_CONTEXT_KT =
+        "com.miui.headset.runtime.ProfileContextKt"
     private const val CLASS_ANC_STATE = "com.miui.headset.api.AncState"
     private const val CLASS_ANC_MODE = "com.miui.headset.api.AncMode"
     private const val CLASS_HEADSET_RESULT = "com.miui.headset.api.HeadsetResult"
@@ -53,8 +57,59 @@ internal object MiLinkHeadsetHooks {
 
     fun install(module: XposedModule, classLoader: ClassLoader) {
         val constants = loadMiLinkConstants(classLoader)
+        hookProfileContext(module, classLoader)
         hookThirdPartyStrategy(module, classLoader, constants)
         hookAncBatteryController(module, classLoader, constants)
+    }
+
+    private fun hookProfileContext(module: XposedModule, classLoader: ClassLoader) {
+        val profileCtxKtClass = classLoader.findClassOrNull(CLASS_PROFILE_CONTEXT_KT)
+        profileCtxKtClass?.findMethodOrNull(
+            "isSupportEarphone",
+            arrayOf(BluetoothDevice::class.java, Boolean::class.javaPrimitiveType!!)
+        )?.let { method ->
+            module.hookMethod("milink:ProfileContextKt#isSupportEarphone", method) { chain ->
+                val orig = chain.proceed() as? Boolean ?: false
+                if (orig) return@hookMethod true
+                val device = chain.args.getOrNull(0) as? BluetoothDevice
+                if (isOppoFeatureEnabled() && OppoDeviceCatalog.resolveDevice(device) != null) {
+                    return@hookMethod true
+                }
+                false
+            }
+        }
+
+        val profileCtxClass = classLoader.findClassOrNull(CLASS_PROFILE_CONTEXT)
+        if (profileCtxClass != null) {
+            profileCtxClass.findMethodOrNull(
+                "getDeviceId",
+                arrayOf(BluetoothDevice::class.java)
+            )?.let { method ->
+                module.hookMethod("milink:ProfileContext#getDeviceId", method) { chain ->
+                    val orig = chain.proceed() as? String
+                    if (!orig.isNullOrEmpty()) return@hookMethod orig
+                    val device = chain.args.getOrNull(0) as? BluetoothDevice
+                    val model = if (isOppoFeatureEnabled()) OppoDeviceCatalog.resolveDevice(device) else null
+                    model?.virtualDeviceId ?: orig
+                }
+            }
+
+            profileCtxClass.findMethodOrNull(
+                "getDeviceType",
+                arrayOf(BluetoothDevice::class.java)
+            )?.let { method ->
+                module.hookMethod("milink:ProfileContext#getDeviceType", method) { chain ->
+                    val orig = chain.proceed() as? Int ?: 0
+                    if (orig > 0) return@hookMethod orig
+                    val device = chain.args.getOrNull(0) as? BluetoothDevice
+                    if (isOppoFeatureEnabled() && OppoDeviceCatalog.resolveDevice(device) != null) {
+                        // Lpg/a#b(): 标准小米 TWS 耳机分支返回 1
+                        return@hookMethod 1
+                    }
+                    orig
+                }
+            }
+        }
     }
 
     private fun isOppoFeatureEnabled(): Boolean =
@@ -281,6 +336,19 @@ internal object MiLinkHeadsetHooks {
         c: MiLinkApiConstants
     ) {
         val controllerClass = classLoader.findClassOrNull(CLASS_ANC_BATTERY_CONTROLLER) ?: return
+
+        controllerClass.findMethodOrNull(
+            "getDeviceId",
+            arrayOf(BluetoothDevice::class.java)
+        )?.let { method ->
+            module.hookMethod("milink:AncBatteryController#getDeviceId", method) { chain ->
+                val orig = chain.proceed() as? String
+                if (!orig.isNullOrEmpty()) return@hookMethod orig
+                val device = chain.args.getOrNull(0) as? BluetoothDevice
+                val model = if (isOppoFeatureEnabled()) OppoDeviceCatalog.resolveDevice(device) else null
+                model?.virtualDeviceId ?: orig
+            }
+        }
 
         // 允许 OPPO 降噪机型通过 AncBatteryController.isSupportOpAnc 前置校验
         controllerClass.findMethodOrNull(

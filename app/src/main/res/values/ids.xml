@@ -3,5 +3,6 @@
     <item name="various" type="id" />
     <item name="system_framework" type="id" />
     <item name="various_theme" type="id" />
+    <item name="various_mod" type="id" />
     <item name="mod_oppo_headset" type="id" />
 </resources>

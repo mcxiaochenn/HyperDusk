@@ -37,10 +37,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 功能页 -> 魔改向 -> 为设备原生适配 OPPO 耳机控制。
+ * 魔改向 -> 为设备原生适配 OPPO 耳机控制。
  *
  * <p>集中承载整套默认关闭的功能开关、宿主作用域与实时会话状态卡片、一键重启相关作用域，
- * 以及面向普通用户协助新机型适配的「一键提取耳机适配信息与日志」工具。
+ * 以及面向普通用户协助新机型适配的「提取耳机适配信息与日志」工具。
  */
 public class OppoHeadsetFeatureFragment extends BaseFeatureFragment {
 
@@ -206,28 +206,22 @@ public class OppoHeadsetFeatureFragment extends BaseFeatureFragment {
     }
 
     private String resolveSessionStatus(@Nullable Bundle bundle, boolean heyMelodyInstalled) {
-        if (bundle != null) {
-            String raw = bundle.getString("sessionsJson", "[]");
-            try {
-                JSONArray arr = new JSONArray(raw);
-                if (arr.length() > 0) {
-                    JSONObject s = arr.optJSONObject(0);
-                    if (s != null) {
-                        String name = s.optString("modelName", "OPPO 耳机");
-                        String pid = s.optString("productId", "");
-                        int l = s.optInt("leftBattery", -1);
-                        int r = s.optInt("rightBattery", -1);
-                        String bat = (l >= 0 || r >= 0)
-                            ? (" · L:" + (l >= 0 ? l + "%" : "--") + " R:" + (r >= 0 ? r + "%" : "--"))
-                            : "";
-                        return name + (pid.isEmpty() ? "" : " (" + pid + ")") + bat;
-                    }
-                }
-            } catch (Throwable ignored) {
+        JSONArray arr = HeadsetDiagnosticExporter.extractActiveSessions(bundle);
+        if (arr.length() > 0) {
+            JSONObject s = arr.optJSONObject(0);
+            if (s != null) {
+                String name = s.optString("modelName", "OPPO 耳机");
+                String pid = s.optString("productId", "");
+                int l = s.optInt("leftBattery", -1);
+                int r = s.optInt("rightBattery", -1);
+                String bat = (l >= 0 || r >= 0)
+                    ? (" · L:" + (l >= 0 ? l + "%" : "--") + " R:" + (r >= 0 ? r + "%" : "--"))
+                    : "";
+                return name + (pid.isEmpty() ? "" : " (" + pid + ")") + bat;
             }
         }
         return heyMelodyInstalled
-            ? "暂无活跃连接（已安装欢律 App，前台自动退避）"
+            ? "暂无活跃连接（已安装欢律，前台自动退避）"
             : "暂无活跃欢律耳机连接";
     }
 

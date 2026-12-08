@@ -418,7 +418,9 @@ object HeyMelodyRfcommSession {
                 }
 
                 if (anyChanged || !conn.handshakeNotified.get()) {
-                    val isFirst = conn.state.leftBattery.isValid || conn.state.rightBattery.isValid
+                    val isFirst = conn.state.leftBattery.isValid ||
+                        conn.state.rightBattery.isValid ||
+                        conn.state.boxBattery.isValid
                     val fireFirst = isFirst && conn.handshakeNotified.compareAndSet(false, true)
                     pushStateToCallbacks(conn)
                     notifyStateListeners(conn, firstHandshake = fireFirst)

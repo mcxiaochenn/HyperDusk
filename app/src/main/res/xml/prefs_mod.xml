@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="设备能力扩展">
+        <Preference
+            android:fragment="com.mcxiaochen.hyperdusk.home.pages.OppoHeadsetFeatureFragment"
+            android:key="pref_oppo_headset_entry"
+            android:summary="免安装欢律，原生适配 OPPO 系耳机的系统设置控制、融合中心卡片、状态栏超级岛与贴图"
+            android:title="为设备原生适配 OPPO 耳机控制" />
+    </PreferenceCategory>
+</PreferenceScreen>

@@ -93,6 +93,65 @@ public final class HeadsetDiagnosticExporter {
     private HeadsetDiagnosticExporter() {
     }
 
+    /** 从宿主诊断 Bundle 统一解包 activeSessions（优先读取 {@code snapshot_json}，兼容旧字段）。 */
+    @NonNull
+    public static JSONArray extractActiveSessions(@Nullable Bundle bundle) {
+        if (bundle == null) return new JSONArray();
+        String snapRaw = bundle.getString("snapshot_json");
+        if (snapRaw != null && !snapRaw.isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(snapRaw);
+                JSONArray arr = obj.optJSONArray("activeSessions");
+                if (arr != null) return arr;
+            } catch (Throwable ignored) {
+            }
+        }
+        return safeParseJsonArray(bundle.getString("sessionsJson", "[]"));
+    }
+
+    private static int resolveHostCatalogModelCount(@Nullable Bundle bundle) {
+        if (bundle == null) return 0;
+        String snapRaw = bundle.getString("snapshot_json");
+        if (snapRaw != null && !snapRaw.isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(snapRaw);
+                if (obj.has("catalogModelsCount")) {
+                    return obj.optInt("catalogModelsCount", 0);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return bundle.getInt("catalogModelCount", 0);
+    }
+
+    private static void appendHostPacketLogs(
+        @Nullable Bundle bundle,
+        @NonNull List<String> out
+    ) {
+        if (bundle == null) return;
+        String snapRaw = bundle.getString("snapshot_json");
+        if (snapRaw != null && !snapRaw.isEmpty()) {
+            try {
+                JSONObject obj = new JSONObject(snapRaw);
+                JSONArray logs = obj.optJSONArray("packetLogs");
+                if (logs != null) {
+                    for (int i = 0; i < logs.length(); i++) {
+                        String line = logs.optString(i, "");
+                        if (!line.isEmpty()) out.add(sanitizeText(line));
+                    }
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        ArrayList<String> legacyLogs = bundle.getStringArrayList("packetLogs");
+        if (legacyLogs != null) {
+            for (String line : legacyLogs) {
+                out.add(sanitizeText(line));
+            }
+        }
+    }
+
     /** 查询 {@code com.xiaomi.bluetooth} 当前会话快照（供功能页状态卡与诊断导出共用）。 */
     @Nullable
     public static Bundle queryBluetoothSessionBundle(@NonNull Context context) {
@@ -227,17 +286,11 @@ public final class HeadsetDiagnosticExporter {
         if (sessionBundle != null) {
             hostSessionJson.put("providerReachable", true);
             hostSessionJson.put("hookFeatureEnabled", sessionBundle.getBoolean("featureEnabled", false));
-            hostSessionJson.put("catalogModelCount", sessionBundle.getInt("catalogModelCount", 0));
-            String rawSessions = sessionBundle.getString("sessionsJson", "[]");
-            JSONArray parsedSessions = safeParseJsonArray(rawSessions);
+            hostSessionJson.put("catalogModelCount", resolveHostCatalogModelCount(sessionBundle));
+            JSONArray parsedSessions = extractActiveSessions(sessionBundle);
             hostSessionJson.put("activeSessions", parsedSessions);
             hasActiveHostSession = parsedSessions.length() > 0;
-            ArrayList<String> logs = sessionBundle.getStringArrayList("packetLogs");
-            if (logs != null) {
-                for (String line : logs) {
-                    packetLogs.add(sanitizeText(line));
-                }
-            }
+            appendHostPacketLogs(sessionBundle, packetLogs);
         } else {
             hostSessionJson.put("providerReachable", false);
         }
@@ -351,15 +404,15 @@ public final class HeadsetDiagnosticExporter {
             InputStream in = socket.getInputStream();
 
             int[][] readOnlyQueries = new int[][]{
-                {0x0002, 1},                 // 注册通知
+                {0x0200, 1},                 // 注册状态推送通知
                 {0x0100, 2},                 // 协议版本
                 {0x0101, 3, 0x00, 0x02},     // 能力特征位
                 {0x0102, 4, 0x9A, 0x07},     // 厂商 VID
                 {0x0103, 5},                 // 机型 ProductID (核心适配字段)
-                {0x0104, 6, 0x03},           // 固件版本
-                {0x0106, 7},                 // 机身配色 ColorID (贴图索引字段)
-                {0x0302, 8},                 // 实时三电量
-                {0x0304, 9}                  // 当前降噪状态
+                {0x0105, 6},                 // 固件版本
+                {0x011D, 7},                 // 机身配色 ColorID (贴图索引字段)
+                {0x0106, 8},                 // 实时三电量
+                {0x010C, 9, 0x02, 0x01}      // 当前降噪状态
             };
 
             for (int[] q : readOnlyQueries) {
@@ -414,8 +467,8 @@ public final class HeadsetDiagnosticExporter {
 
     private static byte[] buildHeyMelodyQueryFrame(int cmd, int seq, byte[] payload) {
         int innerLen = 5 + payload.length;
-        int bodyLen = 1 + innerLen; // 0x00 controlFSN + inner
-        ByteArrayOutputStream bos = new ByteArrayOutputStream(innerLen + 4);
+        int bodyLen = 2 + innerLen; // controlFSN(0x00) + reserved(0x00) + inner
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(innerLen + 5);
         bos.write(0xAA);
         int rem = bodyLen;
         while (rem > 0x7F) {
@@ -423,6 +476,7 @@ public final class HeadsetDiagnosticExporter {
             rem >>>= 7;
         }
         bos.write(rem & 0x7F);
+        bos.write(0x00);
         bos.write(0x00);
         bos.write(cmd & 0xFF);
         bos.write((cmd >>> 8) & 0xFF);
@@ -457,15 +511,35 @@ public final class HeadsetDiagnosticExporter {
             int total = 1 + varBytes + bodyLen;
             if (bodyLen <= 5 || pos + total > buf.length) break;
 
-            int innerOff = pos + 1 + varBytes + 1;
-            int cmd = (buf[innerOff] & 0xFF) | ((buf[innerOff + 1] & 0xFF) << 8);
-            int seq = buf[innerOff + 2] & 0xFF;
-            int payLen = Math.min(
-                (buf[innerOff + 3] & 0xFF) | ((buf[innerOff + 4] & 0xFF) << 8),
-                Math.max(0, bodyLen - 6)
-            );
+            int dataStart = pos + 1 + varBytes + 1;
+            int dataLen = bodyLen - 1;
+            int innerOff = dataStart;
+            int cmd;
+            int seq;
+            int payLen;
+            int headerBytes;
+            if (dataLen >= 6 && (buf[dataStart] & 0xFF) == 0) {
+                int len7 = (buf[dataStart + 4] & 0xFF) | ((buf[dataStart + 5] & 0xFF) << 8);
+                if (len7 == dataLen - 6) {
+                    innerOff = dataStart + 1;
+                    cmd = (buf[innerOff] & 0xFF) | ((buf[innerOff + 1] & 0xFF) << 8);
+                    seq = buf[innerOff + 2] & 0xFF;
+                    payLen = len7;
+                    headerBytes = 5;
+                } else {
+                    cmd = (buf[innerOff] & 0xFF) | ((buf[innerOff + 1] & 0xFF) << 8);
+                    seq = buf[innerOff + 2] & 0xFF;
+                    payLen = Math.min((buf[innerOff + 3] & 0xFF) | ((buf[innerOff + 4] & 0xFF) << 8), dataLen - 5);
+                    headerBytes = 5;
+                }
+            } else {
+                cmd = (buf[innerOff] & 0xFF) | ((buf[innerOff + 1] & 0xFF) << 8);
+                seq = buf[innerOff + 2] & 0xFF;
+                payLen = Math.min((buf[innerOff + 3] & 0xFF) | ((buf[innerOff + 4] & 0xFF) << 8), dataLen - 5);
+                headerBytes = 5;
+            }
             byte[] payload = new byte[payLen];
-            System.arraycopy(buf, innerOff + 5, payload, 0, payLen);
+            System.arraycopy(buf, innerOff + headerBytes, payload, 0, payLen);
             String payHex = toHex(payload, 128);
 
             packetLogsOut.add(String.format(
@@ -497,7 +571,7 @@ public final class HeadsetDiagnosticExporter {
                         ? new String(pidRaw, StandardCharsets.US_ASCII).trim().toUpperCase(Locale.ROOT)
                         : toHex(pidRaw, 16);
                     outJson.put("detectedProductId", pid);
-                } else if (baseCmd == 0x0104 && payload.length > 1 && payload[0] == 0) {
+                } else if (baseCmd == 0x0105 && payload.length > 1 && payload[0] == 0) {
                     StringBuilder fw = new StringBuilder();
                     for (int i = 1; i < payload.length; i++) {
                         int c = payload[i] & 0xFF;
@@ -505,12 +579,24 @@ public final class HeadsetDiagnosticExporter {
                         if (c >= 0x20 && c <= 0x7E) fw.append((char) c);
                     }
                     outJson.put("detectedFirmware", fw.toString().trim());
-                } else if (baseCmd == 0x0106 && payload.length >= 2 && payload[0] == 0) {
+                } else if (baseCmd == 0x011D && payload.length >= 2 && payload[0] == 0) {
                     outJson.put("detectedColorId", payload[1] & 0xFF);
                 } else if (baseCmd == 0x0101 && payload.length > 1 && payload[0] == 0) {
                     byte[] cap = new byte[payload.length - 1];
                     System.arraycopy(payload, 1, cap, 0, cap.length);
                     outJson.put("detectedCapabilityHex", toHex(cap, 64));
+                } else if (baseCmd == 0x0204 && payload.length >= 4 && (payload[0] & 0xFF) == 0x01) {
+                    int cnt = payload[1] & 0xFF;
+                    if (cnt >= 1 && cnt <= 8 && 2 + cnt * 2 <= payload.length) {
+                        JSONObject batObj = new JSONObject();
+                        for (int i = 0; i < cnt; i++) {
+                            int t = payload[2 + i * 2] & 0xFF;
+                            int v = payload[3 + i * 2] & 0xFF;
+                            String label = t == 1 ? "left" : (t == 2 ? "right" : (t == 3 ? "box" : "part" + t));
+                            batObj.put(label, v & 0x7F);
+                        }
+                        outJson.put("detectedBattery", batObj);
+                    }
                 }
             } catch (Throwable ignored) {
             }
@@ -571,9 +657,9 @@ public final class HeadsetDiagnosticExporter {
                     if (pu == null || pu.getUuid() == null) continue;
                     String s = pu.getUuid().toString().toUpperCase(Locale.ROOT);
                     uuidArr.put(s);
-                    if (s.equals(UUID_HEYMELODY_PRIMARY.toString())
-                        || s.equals(UUID_HEYMELODY_LEGACY.toString())
-                        || s.equals(UUID_HEYMELODY_ALT.toString())) {
+                    if (s.equalsIgnoreCase(UUID_HEYMELODY_PRIMARY.toString())
+                        || s.equalsIgnoreCase(UUID_HEYMELODY_LEGACY.toString())
+                        || s.equalsIgnoreCase(UUID_HEYMELODY_ALT.toString())) {
                         hasHeyMelodyUuid = true;
                     }
                 }
@@ -620,7 +706,7 @@ public final class HeadsetDiagnosticExporter {
                     .append(" | PID=").append(s.optString("productId"))
                     .append(" | Color=").append(s.optInt("colorId"))
                     .append(" | FW=").append(s.optString("firmware"))
-                    .append(" | MAC=").append(s.optString("address")).append('\n');
+                    .append(" | MAC=").append(s.optString("maskedAddress", s.optString("address"))).append('\n');
                 sb.append("  电量：L=").append(s.optInt("leftBattery"))
                     .append("% R=").append(s.optInt("rightBattery"))
                     .append("% Box=").append(s.optInt("boxBattery"))

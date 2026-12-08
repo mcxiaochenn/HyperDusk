@@ -10,13 +10,18 @@
  */
 package com.mcxiaochen.hyperdusk.hook.headset
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.content.ComponentName
 import android.content.Context
+import android.content.DialogInterface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import android.view.LayoutInflater
@@ -47,6 +52,10 @@ internal object SettingsHeadsetHooks {
         "com.android.settings.bluetooth.HeadsetIDConstants"
     private const val CLASS_MIUI_HEADSET_FRAGMENT =
         "com.android.settings.bluetooth.MiuiHeadsetFragment"
+    private const val CLASS_DEVICE_LIST_FRAGMENT =
+        "com.android.settings.bluetooth.DeviceListPreferenceFragment"
+    private const val CLASS_MIUI_BT_SERVICE_CONN =
+        "com.android.settings.bluetooth.MiuiBluetoothSettings\$3"
 
     private const val KEY_OPPO_GAME_MODE = "hyperdusk_oppo_game_mode"
     private const val KEY_OPPO_EQ_MODE = "hyperdusk_oppo_eq_mode"
@@ -62,8 +71,49 @@ internal object SettingsHeadsetHooks {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun install(module: XposedModule, classLoader: ClassLoader) {
+        hookBluetoothSettingsBinding(module, classLoader)
         hookHeadsetIdConstants(module, classLoader)
         hookMiuiHeadsetFragment(module, classLoader)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun hookBluetoothSettingsBinding(module: XposedModule, classLoader: ClassLoader) {
+        val listFragClass = classLoader.findClassOrNull(CLASS_DEVICE_LIST_FRAGMENT)
+        if (listFragClass != null) {
+            listOf("headSetFeatureIsEnable", "headSetMoreDetailEnable").forEach { methodName ->
+                listFragClass.findMethodOrNull(methodName, arrayOf(Context::class.java))?.let { method ->
+                    module.hookMethod("settings:DeviceListPreferenceFragment#$methodName", method) { chain ->
+                        val orig = chain.proceed() as? Boolean ?: false
+                        if (orig || isOppoFeatureEnabled()) true else false
+                    }
+                }
+            }
+        }
+
+        val connClass = classLoader.findClassOrNull(CLASS_MIUI_BT_SERVICE_CONN)
+        if (connClass != null) {
+            connClass.findMethodOrNull(
+                "onServiceConnected",
+                arrayOf(ComponentName::class.java, IBinder::class.java)
+            )?.let { method ->
+                module.hookMethod("settings:MiuiBluetoothSettings\$3#onServiceConnected", method) { chain ->
+                    val res = chain.proceed()
+                    if (!isOppoFeatureEnabled()) return@hookMethod res
+                    val outer = ScReflect.fieldValue(chain.thisObject, "this\$0") ?: return@hookMethod res
+                    val infoHandler = ScReflect.fieldValue(outer, "mInfoHandler") as? Handler
+                        ?: return@hookMethod res
+                    runCatching {
+                        val bonded = BluetoothAdapter.getDefaultAdapter()?.bondedDevices ?: return@runCatching
+                        for (dev in bonded) {
+                            if (OppoDeviceCatalog.resolveDevice(dev) != null) {
+                                infoHandler.sendMessage(infoHandler.obtainMessage(0, dev))
+                            }
+                        }
+                    }
+                    res
+                }
+            }
+        }
     }
 
     private fun isOppoFeatureEnabled(): Boolean =
@@ -395,21 +445,45 @@ internal object SettingsHeadsetHooks {
     ) {
         val currentSummary = (ScReflect.call(eqPref, listOf("getSummary")) as? CharSequence)?.toString().orEmpty()
         val checkedIdx = options.indexOfFirst { it.second == currentSummary }.coerceAtLeast(0)
-        val labels = options.map { it.second }.toTypedArray()
+        val labels = options.map { it.second as CharSequence }.toTypedArray()
 
-        AlertDialog.Builder(activity)
-            .setTitle("大师调音（均衡器）")
-            .setSingleChoiceItems(labels, checkedIdx) { dialog, which ->
-                val chosen = options.getOrNull(which) ?: return@setSingleChoiceItems
-                ScReflect.call(eqPref, listOf("setSummary"), chosen.second)
-                sendOppoControlAsync(activity, device, Bundle().apply {
-                    putString("action", "set_eq")
-                    putInt("eqMode", chosen.first)
-                })
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        val listener = DialogInterface.OnClickListener { dialog, which ->
+            val chosen = options.getOrNull(which) ?: return@OnClickListener
+            ScReflect.call(eqPref, listOf("setSummary"), chosen.second)
+            sendOppoControlAsync(activity, device, Bundle().apply {
+                putString("action", "set_eq")
+                putInt("eqMode", chosen.first)
+            })
+            dialog.dismiss()
+        }
+
+        val shownMiuix = runCatching {
+            val builderCls = activity.classLoader.loadClass("miuix.appcompat.app.AlertDialog\$Builder")
+            val builder = builderCls.getConstructor(Context::class.java).newInstance(activity)
+            builderCls.getMethod("setTitle", CharSequence::class.java)
+                .invoke(builder, "大师调音（均衡器）")
+            builderCls.getMethod(
+                "setSingleChoiceItems",
+                Array<CharSequence>::class.java,
+                Int::class.javaPrimitiveType,
+                DialogInterface.OnClickListener::class.java
+            ).invoke(builder, labels, checkedIdx, listener)
+            builderCls.getMethod(
+                "setNegativeButton",
+                Int::class.javaPrimitiveType,
+                DialogInterface.OnClickListener::class.java
+            ).invoke(builder, android.R.string.cancel, null)
+            builderCls.getMethod("show").invoke(builder)
+            true
+        }.getOrDefault(false)
+
+        if (!shownMiuix) {
+            AlertDialog.Builder(activity)
+                .setTitle("大师调音（均衡器）")
+                .setSingleChoiceItems(labels, checkedIdx, listener)
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
     }
 
     private fun syncStateFromProvider(

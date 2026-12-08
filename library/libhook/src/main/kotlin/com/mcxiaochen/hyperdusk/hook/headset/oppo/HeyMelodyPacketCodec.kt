@@ -19,9 +19,10 @@ import java.util.Locale
  *
  * 链路层帧结构（`LN8/c` + `LM8/b`）：
  * - `byte[0]`      : `0xAA` 魔数
- * - `byte[1..k]`   : 7-bit LEB128 剩余长度（`controlFSN` 1 字节 + 内部 Packet 字节数）
+ * - `byte[1..k]`   : 7-bit LEB128 剩余长度（`controlFSN` 1 字节 + `reserved` 1 字节 + 内部 Packet 字节数）
  * - `byte[k+1]`    : `controlFSN`（单包不分片为 `0x00`）
- * - `byte[k+2..]`  : 内部 5 字节头 Packet（`cmd: uint16LE`, `seq: uint8`, `len: uint16LE`, `payload: byte[len]`）
+ * - `byte[k+2]`    : 协议保留/子通道字节（现代机型固定 `0x00`）
+ * - `byte[k+3..]`  : 内部 5 字节头 Packet（`cmd: uint16LE`, `seq: uint8`, `len: uint16LE`, `payload: byte[len]`）
  */
 object HeyMelodyPacketCodec {
 
@@ -98,11 +99,12 @@ object HeyMelodyPacketCodec {
         }
     }
 
-    /** 将内部 Packet 封装为单包 `0xAA` 链路帧。 */
-    fun encodeFrame(packet: Packet): ByteArray {
+    /** 将内部 Packet 封装为单包 `0xAA` 链路帧（默认使用欢律 7 字节完整帧头）。 */
+    fun encodeFrame(packet: Packet, legacySixByteHeader: Boolean = false): ByteArray {
         val inner = packet.toInnerBytes()
-        val bodyLen = 1 + inner.size // 1 byte controlFSN (0x00) + inner
-        val out = ByteArrayOutputStream(inner.size + 4)
+        val reservedBytes = if (legacySixByteHeader) 0 else 1
+        val bodyLen = 1 + reservedBytes + inner.size
+        val out = ByteArrayOutputStream(bodyLen + 4)
         out.write(0xAA)
         var rem = bodyLen
         while (rem > 0x7F) {
@@ -111,6 +113,9 @@ object HeyMelodyPacketCodec {
         }
         out.write(rem and 0x7F)
         out.write(0x00) // controlFSN: 单帧不分片
+        if (!legacySixByteHeader) {
+            out.write(0x00) // LN8/c 校验偏移字节 (from = v1 + 3)
+        }
         out.write(inner)
         return out.toByteArray()
     }
@@ -204,6 +209,16 @@ object HeyMelodyPacketCodec {
 
         private fun parseInnerPacket(src: ByteArray, offset: Int, len: Int): Packet? {
             if (len < 5 || offset + len > src.size) return null
+            // 现代欢律 7 字节帧头：controlFSN 后紧跟 reserved(0x00) 与 5 字节 Packet 头，payloadLen 精确匹配 len - 6
+            if (len >= 6 && (src[offset].toInt() and 0xFF) == 0) {
+                val payloadLen7 = readUInt16LE(src, offset + 4)
+                if (payloadLen7 == len - 6) {
+                    val cmd = readUInt16LE(src, offset + 1)
+                    val seq = src[offset + 3].toInt() and 0xFF
+                    val payload = src.copyOfRange(offset + 6, offset + 6 + payloadLen7)
+                    return Packet(cmd, seq, payload)
+                }
+            }
             val cmd = readUInt16LE(src, offset)
             val seq = src[offset + 2].toInt() and 0xFF
             val payloadLen = readUInt16LE(src, offset + 3)
@@ -491,12 +506,19 @@ object HeyMelodyPacketCodec {
                 }
             }
 
-            CMD_GET_NOISE_REDUCTION, CMD_NOTIFY_NOISE_REDUCTION -> {
+            CMD_GET_NOISE_REDUCTION -> {
                 val offset = if (packet.isResponse) {
                     if (data[0].toInt() != 0) return false
                     1
                 } else 0
                 if (parseNoiseReductionPayload(data, offset, state)) {
+                    changed = true
+                }
+            }
+
+            CMD_NOTIFY_NOISE_REDUCTION -> {
+                // 0x0204 在现代欢律固件中承载多种主动上报子事件，按首字节 subTag 分发
+                if (parseMultiplexedNotify0204(data, state, batteryRadix)) {
                     changed = true
                 }
             }
@@ -711,6 +733,53 @@ object HeyMelodyPacketCodec {
             p += 2
         }
         return changed
+    }
+
+    private fun parseMultiplexedNotify0204(
+        data: ByteArray,
+        state: OppoHeadsetState,
+        batteryRadix: Int
+    ): Boolean {
+        if (data.isEmpty()) return false
+        val subTag = data[0].toInt() and 0xFF
+        return when (subTag) {
+            0x01 -> {
+                if (isValidTlvPairList(data, 1)) {
+                    parseBatteryPayload(data, 1, state, batteryRadix)
+                } else {
+                    parseNoiseReductionPayload(data, 0, state)
+                }
+            }
+            0x02 -> {
+                if (isValidTlvPairList(data, 1)) {
+                    parseEarStatusPayload(data, 1, state)
+                } else {
+                    parseNoiseReductionPayload(data, 0, state)
+                }
+            }
+            0x03 -> {
+                if (isValidTlvPairList(data, 1)) {
+                    parseFeatureSwitchPayload(data, 1, state)
+                } else {
+                    parseNoiseReductionPayload(data, 0, state)
+                }
+            }
+            0x06, 0xF4 -> false // 配对主机列表 / CapSensor JSON 调试遥测，忽略且避免误解析
+            else -> {
+                if (data.size >= 2 && data[1] == '{'.code.toByte()) {
+                    false
+                } else {
+                    parseNoiseReductionPayload(data, 0, state)
+                }
+            }
+        }
+    }
+
+    private fun isValidTlvPairList(data: ByteArray, offset: Int): Boolean {
+        if (offset + 2 >= data.size) return false
+        val count = data[offset].toInt() and 0xFF
+        if (count !in 1..8) return false
+        return offset + 1 + count * 2 <= data.size
     }
 
     private fun tryParseCompositeNotification(

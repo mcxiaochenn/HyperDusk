@@ -57,6 +57,8 @@ internal object XiaomiBluetoothHooks {
 
     const val METHOD_HYPERDUSK_OPPO_CTRL = "hyperdusk_oppo_ctrl"
 
+    private const val CLASS_MIUI_APPLICATION =
+        "com.android.bluetooth.ble.MiuiApplication"
     private const val CLASS_HEADSET_SERVICE =
         "com.android.bluetooth.ble.app.headset.BluetoothHeadsetService"
     private const val CLASS_HEADSET_BINDER =
@@ -84,6 +86,12 @@ internal object XiaomiBluetoothHooks {
     private val listenerRegistered = AtomicBoolean(false)
 
     @Volatile
+    private var appClassLoaderRef: ClassLoader? = null
+
+    @Volatile
+    private var appContextRef: WeakReference<Context>? = null
+
+    @Volatile
     private var serviceRef: WeakReference<Service>? = null
 
     @Volatile
@@ -93,7 +101,9 @@ internal object XiaomiBluetoothHooks {
     private var receiverRegistered: BroadcastReceiver? = null
 
     fun install(module: XposedModule, classLoader: ClassLoader) {
+        appClassLoaderRef = classLoader
         registerSessionListenerOnce(module)
+        hookMiuiApplicationLifecycle(module, classLoader)
         hookHeadsetServiceLifecycle(module, classLoader)
         hookHeadsetBinder(module, classLoader)
         hookHeadsetResourceProvider(module, classLoader)
@@ -114,7 +124,7 @@ internal object XiaomiBluetoothHooks {
                 isFirstHandshakeComplete: Boolean
             ) {
                 OppoArtworkRepository.updateActiveColor(model.productId, state.colorId)
-                val ctx = serviceRef?.get()?.applicationContext
+                val ctx = serviceRef?.get()?.applicationContext ?: appContextRef?.get()
                 if (ctx != null) {
                     OppoArtworkRepository.ensureOfficialArtworkAsync(ctx, model, state.colorId)
                 }
@@ -125,7 +135,7 @@ internal object XiaomiBluetoothHooks {
 
             override fun onDisconnected(device: BluetoothDevice) {
                 // 会话断开时清理通知管理队列（若存在）
-                val notif = notificationRef?.get() ?: return
+                val notif = resolveNotificationManager() ?: return
                 mainHandler.post {
                     runCatching {
                         ScReflect.call(notif, listOf("removeConnectManager"), device)
@@ -152,7 +162,7 @@ internal object XiaomiBluetoothHooks {
         )
         if (!popupEnabled && !islandEnabled) return
 
-        val notif = notificationRef?.get() ?: return
+        val notif = resolveNotificationManager() ?: return
         val left = if (state.leftBattery.isValid) state.leftBattery.toXiaomiEncodedInt() else 100
         val right = if (state.rightBattery.isValid) state.rightBattery.toXiaomiEncodedInt() else 100
         val box = if (state.boxBattery.isValid) state.boxBattery.toXiaomiEncodedInt() else 255
@@ -203,7 +213,60 @@ internal object XiaomiBluetoothHooks {
         }, 350L)
     }
 
-    // ==================== 1. Service 生命周期与蓝牙连接监听 ====================
+    // ==================== 1. Application / Service 生命周期与蓝牙连接监听 ====================
+
+    private fun hookMiuiApplicationLifecycle(module: XposedModule, classLoader: ClassLoader) {
+        val appClass = classLoader.findClassOrNull(CLASS_MIUI_APPLICATION) ?: return
+        appClass.findMethodOrNull("onCreate")?.let { method ->
+            module.hookMethod("xbt:MiuiApplication#onCreate", method) { chain ->
+                val result = chain.proceed()
+                val app = chain.thisObject as? Context ?: return@hookMethod result
+                val appCtx = app.applicationContext ?: app
+                ensureXbtBridgeInitialized(module, appCtx, classLoader)
+                if (isOppoFeatureEnabled()) {
+                    mainHandler.postDelayed({
+                        if (isOppoFeatureEnabled()) {
+                            scanAlreadyConnectedOppoDevices(appCtx)
+                        }
+                    }, 1200L)
+                }
+                result
+            }
+        }
+    }
+
+    private fun ensureXbtBridgeInitialized(
+        module: XposedModule,
+        context: Context,
+        classLoader: ClassLoader
+    ) {
+        val appCtx = context.applicationContext ?: context
+        appContextRef = WeakReference(appCtx)
+        HeyMelodyRfcommSession.attachContext(appCtx)
+        refreshStaticNotificationRef(classLoader)
+        registerConnectionReceiver(module, appCtx)
+        if (isOppoFeatureEnabled()) {
+            scanAlreadyConnectedOppoDevices(appCtx)
+        }
+    }
+
+    private fun refreshStaticNotificationRef(classLoader: ClassLoader): Any? {
+        notificationRef?.get()?.let { return it }
+        return runCatching {
+            val serviceClass = classLoader.findClassOrNull(CLASS_HEADSET_SERVICE) ?: return null
+            val field = serviceClass.getDeclaredField("mMiuiBluetoothNotification").apply {
+                isAccessible = true
+            }
+            val obj = field.get(null)
+            if (obj != null) {
+                notificationRef = WeakReference(obj)
+            }
+            obj
+        }.getOrNull()
+    }
+
+    private fun resolveNotificationManager(): Any? =
+        notificationRef?.get() ?: appClassLoaderRef?.let { refreshStaticNotificationRef(it) }
 
     @SuppressLint("MissingPermission", "UnspecifiedRegisterReceiverFlag")
     private fun hookHeadsetServiceLifecycle(module: XposedModule, classLoader: ClassLoader) {
@@ -214,11 +277,7 @@ internal object XiaomiBluetoothHooks {
                 val result = chain.proceed()
                 val service = chain.thisObject as? Service ?: return@hookMethod result
                 serviceRef = WeakReference(service)
-                HeyMelodyRfcommSession.attachContext(service.applicationContext)
-                registerConnectionReceiver(module, service)
-                if (isOppoFeatureEnabled()) {
-                    scanAlreadyConnectedOppoDevices(service.applicationContext)
-                }
+                ensureXbtBridgeInitialized(module, service.applicationContext ?: service, classLoader)
                 result
             }
         }
@@ -226,9 +285,10 @@ internal object XiaomiBluetoothHooks {
         serviceClass.findMethodOrNull("onDestroy")?.let { method ->
             module.hookMethod("xbt:BluetoothHeadsetService#onDestroy", method) { chain ->
                 val service = chain.thisObject as? Service
+                val receiverCtx = appContextRef?.get() ?: service?.applicationContext ?: service
                 val receiver = receiverRegistered
-                if (service != null && receiver != null) {
-                    runCatching { service.unregisterReceiver(receiver) }
+                if (receiverCtx != null && receiver != null) {
+                    runCatching { receiverCtx.unregisterReceiver(receiver) }
                     receiverRegistered = null
                 }
                 chain.proceed()
@@ -237,7 +297,7 @@ internal object XiaomiBluetoothHooks {
     }
 
     @SuppressLint("MissingPermission", "UnspecifiedRegisterReceiverFlag")
-    private fun registerConnectionReceiver(module: XposedModule, service: Service) {
+    private fun registerConnectionReceiver(module: XposedModule, appCtx: Context) {
         if (receiverRegistered != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
@@ -250,7 +310,7 @@ internal object XiaomiBluetoothHooks {
                     BluetoothDevice.ACTION_ACL_CONNECTED -> {
                         mainHandler.postDelayed({
                             if (isOppoFeatureEnabled() && isDeviceConnected(device)) {
-                                HeyMelodyRfcommSession.ensureConnected(service.applicationContext, device)
+                                HeyMelodyRfcommSession.ensureConnected(appCtx, device)
                             }
                         }, 800L)
                     }
@@ -259,7 +319,7 @@ internal object XiaomiBluetoothHooks {
                     BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED -> {
                         val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
                         if (state == BluetoothProfile.STATE_CONNECTED) {
-                            HeyMelodyRfcommSession.ensureConnected(service.applicationContext, device)
+                            HeyMelodyRfcommSession.ensureConnected(appCtx, device)
                         } else if (state == BluetoothProfile.STATE_DISCONNECTED && !isDeviceConnected(device)) {
                             HeyMelodyRfcommSession.disconnect(device)
                         }
@@ -280,9 +340,9 @@ internal object XiaomiBluetoothHooks {
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                service.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+                appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
             } else {
-                service.registerReceiver(receiver, filter)
+                appCtx.registerReceiver(receiver, filter)
             }
             receiverRegistered = receiver
         } catch (t: Throwable) {
@@ -322,11 +382,13 @@ internal object XiaomiBluetoothHooks {
         val binderClass = classLoader.findClassOrNull(CLASS_HEADSET_BINDER) ?: return
         val callbackClass = classLoader.findClassOrNull("com.android.bluetooth.ble.app.IMiuiHeadsetCallback")
 
-        // 信任系统设置、融合设备中心、SystemUI 与 HyperDusk 诊断调用
+        // 信任系统设置（含 android.uid.system:1000）、融合设备中心、SystemUI 与 HyperDusk 诊断调用
         binderClass.findMethodOrNull("signVerify", arrayOf(String::class.java))?.let { method ->
             module.hookMethod("xbt:HeadsetBinder#signVerify", method) { chain ->
                 val pkg = chain.args.getOrNull(0) as? String
-                if (isOppoFeatureEnabled() && pkg != null && pkg in TRUSTED_CALLERS) {
+                if (isOppoFeatureEnabled() && pkg != null &&
+                    (pkg in TRUSTED_CALLERS || pkg.startsWith("android.uid.system"))
+                ) {
                     return@hookMethod true
                 }
                 chain.proceed()
