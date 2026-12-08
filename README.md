@@ -26,6 +26,11 @@
 - 恢复 `.mtz` 的本地解包入库流程，仅对**无在线商品 ID 的纯本地导入主题**放行应用前校验（修复空 `productId` 请求 `downloadRights` 导致的 `downloadRight|402`）。
 - 不破解、不干预在线主题商店的付费或官方在线资源。
 
+### 魔改向 → 为设备原生适配 OPPO（欢律系）耳机控制（默认关闭）
+- **位置**：模块功能页 → 魔改向 →「为设备原生适配 OPPO 耳机控制」（整套开关默认关闭，按需开启）。
+- 无需安装欢律 App（`com.heytap.headset`），在 `com.xiaomi.bluetooth` 单进程托管欢律 RFCOMM 协议栈，原生桥接至小米蓝牙耳机 MIUIX 详情页与融合设备中心音频卡片（三电量、降噪/通透及多档深度、双设备连接、大师调音 EQ、游戏低延迟、佩戴检测、触控手势与查找耳机）。
+- 内置欢律白名单 85+ 款 OPPO / 一加耳机特征与官方透明高清贴图按需缓存（含离线高清矢量兜底图），支持接入超级岛 / 焦点通知与快连弹窗，并附带「一键提取耳机适配信息与日志」（MAC 后三字节自动脱敏）辅助新机型适配。
+
 ### 应用内更新与双通道分发
 - **双通道 & 双渠道**（设置 → 更新）：
   - **更新通道**：支持 **稳定版**（GitHub Releases / `pages/files/release/`）与 **开发版**（CI 自动构建 / `pages/files/ci/`）；默认与当前安装包的构建通道保持一致。
@@ -38,7 +43,7 @@
 前提：HyperOS 4.0 / Android 17（API 37）设备 + 支持 `libxposed API 102` 的框架（如 LSPosed 2.x / Vector 2.2 等，需支持 `system_server` 注入）。
 
 1. 从 [GitHub Releases](https://github.com/mcxiaochenn/HyperDusk/releases) 或项目官网 [hyperdusk.mcxiaochen.top](https://hyperdusk.mcxiaochen.top) 下载 `HyperDusk-<version>-release.apk` 安装（稳定版与 CI 开发版共享正式签名，可直接覆盖升级）。
-2. 在 Xposed 管理器中启用 HyperDusk，按模块声明勾选作用域：`system`、`com.android.settings`、`com.android.systemui`、`com.miui.securitycore`、`com.android.thememanager`。
+2. 在 Xposed 管理器中启用 HyperDusk，按模块声明勾选作用域：`system`、`com.android.settings`、`com.android.systemui`、`com.miui.securitycore`、`com.android.thememanager`（如需启用魔改向 OPPO 耳机原生控制，还需勾选 `com.xiaomi.bluetooth` 与 `com.milink.service`）。
 3. 重启设备（或在模块「设置 / 主页右上角菜单」使用 Root 重启对应作用域），使 `system_server` 与宿主要求重新注入。
 4. 在模块主页控制各子功能开关，并前往系统设置对应入口配置具体手势动作。
 
@@ -46,7 +51,7 @@
 
 构建与发布均由 GitHub Actions（[.github/workflows/verify.yml](.github/workflows/verify.yml)）完成，本地不执行 Gradle 编译：
 
-1. **Android 构建与审计**：JDK 25 + Gradle 9.7.1 + AGP 9.5.1 构建 `debug` 与 `release` 双 APK，`versionCode` 基于 `git rev-list --count HEAD` 递增；校验签名证书 SHA-256 指纹与 `xposed` 三件套、`scope.list` 五行作用域、无 Flutter/native 及上游包名残留。
+1. **Android 构建与审计**：JDK 25 + Gradle 9.7.1 + AGP 9.5.1 构建 `debug` 与 `release` 双 APK，`versionCode` 基于 `git rev-list --count HEAD` 递增；校验签名证书 SHA-256 指纹与 `xposed` 三件套、`scope.list` 七行作用域、无 Flutter/native 及上游包名残留。
 2. **Release 发布**：推送 `v*` 标签后自动创建 GitHub Release 并附带签名 APK 与 `SHA256SUMS`。
 3. **官网与 `/files/` 分发（`pages` 分支）**：自动构建 `website/` 静态前端，并将稳定版 / 开发版 APK 与版本索引 `files/updates.json` 推送至 `pages` 分支供 EdgeOne CDN 分发。
 

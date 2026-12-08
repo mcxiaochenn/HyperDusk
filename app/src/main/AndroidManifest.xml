@@ -6,11 +6,21 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
 
     <queries>
         <package android:name="org.lsposed.manager" />
         <package android:name="com.android.thememanager" />
         <package android:name="com.miui.securitycore" />
+        <package android:name="com.xiaomi.bluetooth" />
+        <package android:name="com.milink.service" />
+        <package android:name="com.heytap.headset" />
         <intent>
             <action android:name="com.miui.theme.action.VIEW_HOME" />
         </intent>

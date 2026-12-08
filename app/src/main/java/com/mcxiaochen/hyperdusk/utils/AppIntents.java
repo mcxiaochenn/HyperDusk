@@ -38,6 +38,8 @@ public final class AppIntents {
                     || launch(context, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             case "accessibility":
                 return launch(context, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            case "bluetooth":
+                return launch(context, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
             case "thememanager":
                 return openThemeManager(context);
             default:

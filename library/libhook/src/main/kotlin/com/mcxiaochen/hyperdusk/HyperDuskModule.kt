@@ -57,6 +57,14 @@ class HyperDuskModule : XposedModule() {
             HyperDuskKeys.PKG_THEMEMANAGER -> installSafely(HyperDuskKeys.PKG_THEMEMANAGER) {
                 AppProcessHooks.installThemeManager(this, param.classLoader)
             }
+
+            HyperDuskKeys.PKG_XIAOMI_BLUETOOTH -> installSafely(HyperDuskKeys.PKG_XIAOMI_BLUETOOTH) {
+                AppProcessHooks.installXiaomiBluetooth(this, param.classLoader)
+            }
+
+            HyperDuskKeys.PKG_MILINK_SERVICE -> installSafely(HyperDuskKeys.PKG_MILINK_SERVICE) {
+                AppProcessHooks.installMiLinkService(this, param.classLoader)
+            }
         }
     }
 
@@ -65,7 +73,11 @@ class HyperDuskModule : XposedModule() {
             param.processName == HyperDuskKeys.PKG_SETTINGS ||
             param.processName == HyperDuskKeys.PKG_SYSTEMUI ||
             param.processName == HyperDuskKeys.PKG_SECURITYCORE ||
-            param.processName == HyperDuskKeys.PKG_THEMEMANAGER
+            param.processName == HyperDuskKeys.PKG_THEMEMANAGER ||
+            param.processName == HyperDuskKeys.PKG_XIAOMI_BLUETOOTH ||
+            param.processName.startsWith("${HyperDuskKeys.PKG_XIAOMI_BLUETOOTH}:") ||
+            param.processName == HyperDuskKeys.PKG_MILINK_SERVICE ||
+            param.processName.startsWith("${HyperDuskKeys.PKG_MILINK_SERVICE}:")
 
     private inline fun installSafely(tag: String, block: () -> Unit) {
         try {

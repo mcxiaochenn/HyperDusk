@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="功能开关（默认关闭）">
+        <SwitchPreference
+            android:defaultValue="false"
+            android:key="feature.oppo_headset.enabled"
+            android:summary="无需安装欢律 App，在系统蓝牙设置页与融合设备中心原生控制降噪、双设备连接、大师调音、游戏低延迟与触控手势"
+            android:title="启用「OPPO 耳机原生控制适配」" />
+
+        <SwitchPreference
+            android:defaultValue="false"
+            android:dependency="feature.oppo_headset.enabled"
+            android:key="feature.oppo_headset.online_artwork_enabled"
+            android:summary="首次连接时按耳机型号与配色拉取官方透明 PNG 并持久化缓存至本地；关闭或离线时自动使用高清矢量兜底贴图"
+            android:title="按需获取官方高清透明贴图" />
+
+        <SwitchPreference
+            android:defaultValue="false"
+            android:dependency="feature.oppo_headset.enabled"
+            android:key="feature.oppo_headset.island_enabled"
+            android:summary="耳机回连握手完成后，在超级岛与焦点通知展示耳机高清贴图及实时电量"
+            android:title="接入超级岛与焦点通知" />
+
+        <SwitchPreference
+            android:defaultValue="false"
+            android:dependency="feature.oppo_headset.enabled"
+            android:key="feature.oppo_headset.popup_enabled"
+            android:summary="耳机连接成功后唤起小米原生蓝牙快连半屏电量弹窗"
+            android:title="启用快连弹窗提示" />
+    </PreferenceCategory>
+
+    <com.mcxiaochen.hyperdusk.prefs.LayoutPreference
+        android:enabled="false"
+        android:key="pref_status_card"
+        android:layout="@layout/preference_feature_status_card"
+        android:selectable="false" />
+
+    <PreferenceCategory android:title="操作与适配诊断">
+        <Preference
+            android:key="pref_open_settings"
+            android:summary="前往系统蓝牙已配对设备列表，进入耳机原生 MIUIX 详情页"
+            android:title="打开系统蓝牙设置" />
+
+        <Preference
+            android:key="pref_restart_headset_scopes"
+            android:summary="重启小米蓝牙扩展、系统设置与融合设备中心使开关变更立即生效"
+            android:title="重启耳机相关作用域" />
+
+        <Preference
+            android:key="pref_export_headset_diag"
+            android:summary="采集当前耳机的脱敏蓝牙特征、SDP UUID、欢律握手返回值与协议报文日志，一键打包分享以协助适配新机型"
+            android:title="一键提取耳机适配信息与日志" />
+    </PreferenceCategory>
+
+    <com.mcxiaochen.hyperdusk.prefs.NotePreference
+        android:key="pref_feature_notes"
+        android:summary="• 必需作用域：请在 LSPosed / Vector 管理器中勾选「小米蓝牙扩展 (com.xiaomi.bluetooth)」「系统设置 (com.android.settings)」与「融合设备中心 (com.milink.service)」，修改开关后点击上方「重启耳机相关作用域」。&#10;• 全系兼容：内置欢律白名单 85+ 款 OPPO / 一加耳机特征与贴图索引，并支持通过蓝牙 SDP UUID 动态识别新款耳机。&#10;• 安全与共存：已严格屏蔽小米耳机固件 OTA 刷写入口；若检测到官方欢律 App 处于前台，协议栈自动退避不抢占蓝牙通道。&#10;• 隐私脱敏：一键提取的适配报告与日志会自动将蓝牙 MAC 地址后三字节脱敏为 XX:XX:XX:**:**:**。"
+        android:title="生效与适配说明" />
+</PreferenceScreen>

@@ -120,7 +120,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected_scope="$(printf 'system\ncom.android.settings\ncom.android.systemui\ncom.miui.securitycore\ncom.android.thememanager')"
+          expected_scope="$(printf 'system\ncom.android.settings\ncom.android.systemui\ncom.miui.securitycore\ncom.android.thememanager\ncom.xiaomi.bluetooth\ncom.milink.service')"
           audit() {
             local apk="$1" label="$2"
             echo "== auditing $label: $apk =="

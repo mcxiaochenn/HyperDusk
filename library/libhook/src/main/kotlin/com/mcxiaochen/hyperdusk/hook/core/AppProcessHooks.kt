@@ -2,6 +2,9 @@ package com.mcxiaochen.hyperdusk.hook.core
 
 import android.util.Log
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
+import com.mcxiaochen.hyperdusk.hook.headset.MiLinkHeadsetHooks
+import com.mcxiaochen.hyperdusk.hook.headset.SettingsHeadsetHooks
+import com.mcxiaochen.hyperdusk.hook.headset.XiaomiBluetoothHooks
 import com.mcxiaochen.hyperdusk.hook.securitycore.SecurityCoreHooks
 import com.mcxiaochen.hyperdusk.hook.thememanager.ThemeManagerHooks
 import io.github.libxposed.api.XposedModule
@@ -20,6 +23,7 @@ internal object AppProcessHooks {
 
     fun installSettings(module: XposedModule, classLoader: ClassLoader) {
         installInjectionSmokeHook(module, classLoader, "settings")
+        SettingsHeadsetHooks.install(module, classLoader)
     }
 
     fun installSystemUi(module: XposedModule, classLoader: ClassLoader) {
@@ -32,6 +36,14 @@ internal object AppProcessHooks {
 
     fun installThemeManager(module: XposedModule, classLoader: ClassLoader) {
         ThemeManagerHooks.install(module, classLoader)
+    }
+
+    fun installXiaomiBluetooth(module: XposedModule, classLoader: ClassLoader) {
+        XiaomiBluetoothHooks.install(module, classLoader)
+    }
+
+    fun installMiLinkService(module: XposedModule, classLoader: ClassLoader) {
+        MiLinkHeadsetHooks.install(module, classLoader)
     }
 
     private fun installInjectionSmokeHook(

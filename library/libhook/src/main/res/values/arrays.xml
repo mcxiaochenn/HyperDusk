@@ -73,6 +73,7 @@
         <item>com.miui.weather2</item> <!--天气-->
         <item>com.xiaomi.aiasst.vision</item> <!--小爱翻译-->
         <item>com.xiaomi.barrage</item> <!--弹幕通知-->
+        <item>com.xiaomi.bluetooth</item> <!--小米蓝牙扩展-->
         <item>com.xiaomi.joyose</item> <!--Joyose-->
         <item>com.xiaomi.market</item> <!--应用商店-->
         <!--<item>com.xiaomi.mirror</item>--> <!--MIUI+-->

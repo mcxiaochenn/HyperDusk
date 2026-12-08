@@ -50,6 +50,12 @@ public final class ScopeRestartDialog {
             .show();
     }
 
+    public static void restartSelected(@NonNull Context context, @NonNull List<String> scopes) {
+        if (!scopes.isEmpty()) {
+            restartScopes(context, new ArrayList<>(scopes));
+        }
+    }
+
     private static void restartScopes(@NonNull Context context, @NonNull List<String> scopes) {
         Context appContext = context.getApplicationContext();
         Activity activity = findActivity(context);
@@ -86,6 +92,10 @@ public final class ScopeRestartDialog {
                 return "安全核心（快捷手势宿主）";
             case HyperDuskKeys.PKG_THEMEMANAGER:
                 return "主题商店";
+            case HyperDuskKeys.PKG_XIAOMI_BLUETOOTH:
+                return "小米蓝牙扩展（耳机协议栈宿主）";
+            case HyperDuskKeys.PKG_MILINK_SERVICE:
+                return "融合设备中心（控制中心耳机卡）";
             default:
                 return scope;
         }

@@ -41,6 +41,10 @@ public class HomeHeaderAdapter extends HeaderAdapter {
             text = activeCount(HyperDuskKeys.FEATURE_VOLUME_UP_DOUBLE_CLICK, HyperDuskKeys.FEATURE_BACK_TAP_TORCH) + "/2 已开启";
         } else if (header.id == R.id.various_theme) {
             text = PrefsBridge.getBoolean(HyperDuskKeys.FEATURE_THEME_IMPORT, true) ? "已开启" : "已关闭";
+        } else if (header.id == R.id.mod_oppo_headset) {
+            boolean moduleEnabled = PrefsBridge.getBoolean(HyperDuskKeys.PREF_MODULE_ENABLED, true);
+            boolean oppoEnabled = PrefsBridge.getBoolean(HyperDuskKeys.FEATURE_OPPO_HEADSET, false);
+            text = (moduleEnabled && oppoEnabled) ? "已开启" : "已关闭";
         }
         if (text == null) {
             value.setVisibility(View.GONE);

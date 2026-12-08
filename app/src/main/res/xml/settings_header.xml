@@ -16,4 +16,13 @@
         android:id="@+id/various_theme"
         android:summary="com.android.thememanager"
         android:title="主题商店" />
+
+    <header android:title="魔改向" />
+
+    <header
+        android:fragment="com.mcxiaochen.hyperdusk.home.pages.OppoHeadsetFeatureFragment"
+        android:icon="@drawable/ic_default"
+        android:id="@+id/mod_oppo_headset"
+        android:summary="com.xiaomi.bluetooth"
+        android:title="为设备原生适配 OPPO 耳机控制" />
 </preference-headers>

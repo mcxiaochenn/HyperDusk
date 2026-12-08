@@ -285,7 +285,7 @@ public class HeaderAdapter extends RecyclerView.Adapter<HeaderAdapter.HeaderView
             // 检查 ViewHolder 是否已被复用
             if (holder.getBindingAdapterPosition() != RecyclerView.NO_POSITION) {
                 holder.icon.setImageDrawable(info.icon());
-                if (id != R.id.system_framework) {
+                if (id != R.id.system_framework && id != R.id.mod_oppo_headset) {
                     holder.title.setText(info.label());
                 }
             }

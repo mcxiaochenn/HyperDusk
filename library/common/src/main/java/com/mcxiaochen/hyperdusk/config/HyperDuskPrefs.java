@@ -60,9 +60,15 @@ public final class HyperDuskPrefs {
         return getBoolean(HyperDuskKeys.PREF_MODULE_ENABLED, true);
     }
 
-    /** 判定子功能是否激活：必须总开关与子开关同时为 true。 */
+    /** 判定子功能是否激活：必须总开关与子开关同时为 true；默认关闭集合中的开关未配置时返回 false。 */
     public static boolean isFeatureEnabled(String featureKey) {
-        return isModuleEnabled() && getBoolean(featureKey, true);
+        boolean defaultEnabled = !HyperDuskKeys.DEFAULT_OFF_FEATURE_KEYS.contains(featureKey);
+        return isFeatureEnabled(featureKey, defaultEnabled);
+    }
+
+    /** 判定子功能是否激活（显式指定未配置时的默认值）。 */
+    public static boolean isFeatureEnabled(String featureKey, boolean defaultValue) {
+        return isModuleEnabled() && getBoolean(featureKey, defaultValue);
     }
 
     private HyperDuskPrefs() {
