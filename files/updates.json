@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09 06:30:40",
+  "updatedAt": "2026-12-09 07:15:37",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.65",
-      "versionCode": 65,
-      "gitHash": "914e742",
-      "buildTime": "2026-12-09 06:30:40",
-      "fileName": "HyperDusk-0.1.3-c65-914e742-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c65-914e742-release.apk",
-      "sha256": "cb78ca4cfb6014c4c927b4b6cb36af5554b82562094a2c116512ad324d1f322a",
-      "sizeBytes": 2920716,
-      "changelog": "feat(headset): natively adapt OPPO HeyMelody earbuds with artwork and diagnostics",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/914e74223c62af3c46a377adbad25cb1f75cfd03"
+      "versionName": "0.1.3-dev.66",
+      "versionCode": 66,
+      "gitHash": "30c699d",
+      "buildTime": "2026-12-09 07:15:37",
+      "fileName": "HyperDusk-0.1.3-c66-30c699d-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c66-30c699d-release.apk",
+      "sha256": "af12c5a9a06ab3b4dd5082b7023fec4f184bfc84c450375baec6a942765ba659",
+      "sizeBytes": 2924859,
+      "changelog": "fix(oppo-headset): fix protocol 7B framing, hook startup lifecycle, UI hierarchy & alignment, add AGENTS.md",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/30c699d75fca6a9ee8e01d34f689aeb614a011c1"
     },
     "stable": {
       "versionName": "0.1.3",
