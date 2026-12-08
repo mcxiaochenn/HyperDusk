@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-05 11:50:08",
+  "updatedAt": "2026-12-09 06:30:40",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.64",
-      "versionCode": 64,
-      "gitHash": "24758f4",
-      "buildTime": "2026-12-05 11:50:08",
-      "fileName": "HyperDusk-0.1.3-c64-24758f4-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c64-24758f4-release.apk",
-      "sha256": "b3c864a3246590b41144befb1b9d363315a4488b227d8d54a8add717f2363130",
-      "sizeBytes": 2865439,
-      "changelog": "chore(release): bump versionName to 0.1.3 and prefix commit log authors with @",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/24758f415876a94e4e0534f93a5adcd379cfe2a6"
+      "versionName": "0.1.3-dev.65",
+      "versionCode": 65,
+      "gitHash": "914e742",
+      "buildTime": "2026-12-09 06:30:40",
+      "fileName": "HyperDusk-0.1.3-c65-914e742-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c65-914e742-release.apk",
+      "sha256": "cb78ca4cfb6014c4c927b4b6cb36af5554b82562094a2c116512ad324d1f322a",
+      "sizeBytes": 2920716,
+      "changelog": "feat(headset): natively adapt OPPO HeyMelody earbuds with artwork and diagnostics",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/914e74223c62af3c46a377adbad25cb1f75cfd03"
     },
     "stable": {
       "versionName": "0.1.3",
