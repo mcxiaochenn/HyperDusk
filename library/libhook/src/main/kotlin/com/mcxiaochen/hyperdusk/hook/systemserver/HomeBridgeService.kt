@@ -576,7 +576,7 @@ internal object HomeBridgeService {
         val latch = CountDownLatch(1)
         val hasPrimary = AtomicBoolean(false)
 
-        val rawBinder = object : Binder() {
+        val rawBinder = object : Binder(CALLBACK_DESCRIPTOR) {
             override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                 if (code in 1..6) {
                     try {
@@ -872,7 +872,7 @@ internal object HomeBridgeService {
 
         val latch = CountDownLatch(1)
         val okRef = AtomicBoolean(false)
-        val rawBinder = object : Binder() {
+        val rawBinder = object : Binder(CALLBACK_DESCRIPTOR) {
             override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                 if (code == 4) {
                     try {
