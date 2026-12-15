@@ -42,8 +42,9 @@ public final class UpdateDialogHelper {
 
         AlertDialog checkingDialog = new AlertDialog.Builder(activity)
             .setTitle("正在检查更新")
-            .setMessage("当前版本：v" + BuildConfig.VERSION_NAME + " (#" + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")\n"
-                + "更新通道：" + UpdateConfig.getChannelLabel(channel) + "\n"
+            .setMessage("当前版本：v" + BuildConfig.VERSION_NAME + " [" + UpdateConfig.getChannelShortLabel(UpdateConfig.getDefaultChannel()) + "] (#"
+                + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")\n"
+                + "目标通道：" + UpdateConfig.getChannelLabel(channel) + "\n"
                 + "更新渠道：" + UpdateConfig.getMirrorLabel(mirror))
             .setCancelable(true)
             .create();
@@ -67,18 +68,22 @@ public final class UpdateDialogHelper {
     }
 
     private static void showCheckResultDialog(@NonNull Activity activity, @NonNull UpdateInfo info) {
+        String localBuiltChannel = UpdateConfig.getDefaultChannel();
         boolean hasUpdate = info.isUpdateAvailable(
             BuildConfig.VERSION_CODE,
             BuildConfig.VERSION_NAME,
             BuildConfig.GIT_HASH,
-            UpdateConfig.getDefaultChannel()
+            localBuiltChannel
         );
+        boolean channelSwitch = info.isChannelSwitch(localBuiltChannel);
+        boolean downgrade = info.isDowngrade(BuildConfig.VERSION_CODE);
 
         StringBuilder msg = new StringBuilder();
         msg.append("当前版本：v").append(BuildConfig.VERSION_NAME)
+            .append(" [").append(UpdateConfig.getChannelShortLabel(localBuiltChannel)).append("]")
             .append(" (#").append(BuildConfig.VERSION_CODE).append(" · ").append(BuildConfig.GIT_HASH).append(")\n");
         msg.append("远端版本：").append(info.formatDisplayVersion()).append('\n');
-        msg.append("通道 / 渠道：")
+        msg.append("远端通道 / 渠道：")
             .append(UpdateConfig.getChannelLabel(info.channel))
             .append(" / ")
             .append(UpdateConfig.getMirrorLabel(info.mirror));
@@ -88,15 +93,22 @@ public final class UpdateDialogHelper {
         if (!TextUtils.isEmpty(info.buildTime)) {
             msg.append("\n发布时间：").append(info.buildTime);
         }
+        if (hasUpdate && downgrade) {
+            msg.append("\n\n提示：目标版本低于当前构建号，有 Root 权限将通过 pm install -r -d 无损降级覆盖；无 Root 需先卸载后再安装。");
+        }
         if (!TextUtils.isEmpty(info.changelog)) {
             msg.append("\n\n更新说明：\n").append(info.changelog.trim());
         }
 
         if (hasUpdate) {
+            String title = channelSwitch
+                ? "切换到" + UpdateConfig.getChannelLabel(info.channel)
+                : "发现新版本";
+            String positiveLabel = channelSwitch ? "下载并切换" : "下载并更新";
             new AlertDialog.Builder(activity)
-                .setTitle("发现新版本")
+                .setTitle(title)
                 .setMessage(msg.toString())
-                .setPositiveButton("下载并更新", (d, w) -> startDownloadAndInstall(activity, info))
+                .setPositiveButton(positiveLabel, (d, w) -> startDownloadAndInstall(activity, info))
                 .setNeutralButton("浏览器打开", (d, w) -> AppIntents.openUrl(
                     activity,
                     !TextUtils.isEmpty(info.releasePageUrl) ? info.releasePageUrl : info.downloadUrl

@@ -19,6 +19,9 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      channel: ${{ steps.build_apks.outputs.channel }}
+      is_prerelease: ${{ steps.build_apks.outputs.is_prerelease }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,16 +81,29 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build debug and release APKs
+        id: build_apks
         shell: bash
         run: |
           set -euo pipefail
+          is_prerelease="false"
+          gradle_args=()
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
-            channel="stable"
+            tag_ver="${GITHUB_REF_NAME#v}"
+            if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+              channel="beta"
+              is_prerelease="true"
+            else
+              channel="stable"
+            fi
+            gradle_args+=("-PappVersionName=${tag_ver}")
           else
             channel="ci"
           fi
           echo "HYPERDUSK_CHANNEL=$channel" >> "$GITHUB_ENV"
-          ./gradlew :app:assembleDebug :app:assembleRelease "-PupdateChannel=$channel" --stacktrace
+          echo "HYPERDUSK_IS_PRERELEASE=$is_prerelease" >> "$GITHUB_ENV"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$is_prerelease" >> "$GITHUB_OUTPUT"
+          ./gradlew :app:assembleDebug :app:assembleRelease "-PupdateChannel=$channel" "${gradle_args[@]}" --stacktrace
 
       - name: Verify APK signing certificates
         shell: bash
@@ -166,22 +182,28 @@ jobs:
           git_hash="$(git rev-parse --short HEAD)"
           build_time="$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
           commit_msg="$(git log -1 --pretty=%s)"
-          base_ver="$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
-          if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then
+          base_ver="$(grep -E 'defaultVersionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          channel="${HYPERDUSK_CHANNEL:-ci}"
+          is_prerelease="${HYPERDUSK_IS_PRERELEASE:-false}"
+          if [ "$channel" = "stable" ] || [ "$channel" = "beta" ]; then
             ver_name="${GITHUB_REF_NAME#v}"
           else
             ver_name="${base_ver}-dev.${version_code}"
           fi
           sha256="$(sha256sum "$apk_path" | awk '{print $1}')"
           size_bytes="$(stat -c %s "$apk_path")"
-          release_page_url="$(if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"; else echo "https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"; fi)"
+          release_page_url="$(if [ "$channel" = "stable" ] || [ "$channel" = "beta" ]; then echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"; else echo "https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"; fi)"
 
           prev_tag=""
           tag_notes=""
           commit_log=""
-          if [ "${HYPERDUSK_CHANNEL:-ci}" = "stable" ]; then
+          if [ "$channel" = "stable" ] || [ "$channel" = "beta" ]; then
             git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" >/dev/null 2>&1 || true
-            prev_tag="$(git tag --merged HEAD --list 'v*' --sort=-v:refname | grep -vx "${GITHUB_REF_NAME}" | head -n1 || true)"
+            if [ "$channel" = "stable" ]; then
+              prev_tag="$(git tag --merged HEAD --list 'v*' --sort=-v:refname | grep -vx "${GITHUB_REF_NAME}" | grep -v '-' | head -n1 || true)"
+            else
+              prev_tag="$(git tag --merged HEAD --list 'v*' --sort=-v:refname | grep -vx "${GITHUB_REF_NAME}" | head -n1 || true)"
+            fi
             if [ -f "docs/releases/${GITHUB_REF_NAME}.md" ]; then
               tag_notes="$(cat "docs/releases/${GITHUB_REF_NAME}.md")"
             else
@@ -209,10 +231,12 @@ jobs:
           FULL_SHA="${GITHUB_SHA:-}" \
           TAG_NOTES="$tag_notes" \
           COMMIT_LOG="$commit_log" \
+          IS_PRERELEASE="$is_prerelease" \
           node -e '
             const fs = require("fs");
             const meta = {
               channel: process.env.HYPERDUSK_CHANNEL || "ci",
+              prerelease: process.env.IS_PRERELEASE === "true",
               versionName: process.env.VER_NAME,
               versionCode: Number(process.env.VERSION_CODE),
               gitHash: process.env.GIT_HASH,
@@ -298,6 +322,7 @@ jobs:
         with:
           name: HyperDusk ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
+          prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
           body_path: dist/release-body.md
           generate_release_notes: false
           files: |
@@ -359,7 +384,7 @@ jobs:
           find pages-work -mindepth 1 -maxdepth 1 ! -name '.git' ! -name 'files' ! -name 'CNAME' -exec rm -rf {} +
           cp -r src/website/dist/. pages-work/
           touch pages-work/.nojekyll
-          mkdir -p pages-work/files/release pages-work/files/ci
+          mkdir -p pages-work/files/release pages-work/files/beta pages-work/files/ci
 
           meta_json="release-dist/build-meta.json"
           channel="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).channel)' "$meta_json")"
@@ -370,6 +395,9 @@ jobs:
 
           if [ "$channel" = "stable" ]; then
             target_dir="release"
+            target_name="$(basename "$apk_src")"
+          elif [ "$channel" = "beta" ]; then
+            target_dir="beta"
             target_name="$(basename "$apk_src")"
           else
             target_dir="ci"
@@ -406,7 +434,8 @@ jobs:
               sha256: meta.sha256,
               sizeBytes: meta.sizeBytes,
               changelog: meta.changelog,
-              releasePageUrl: meta.releasePageUrl
+              releasePageUrl: meta.releasePageUrl,
+              prerelease: Boolean(meta.prerelease)
             };
             fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
           ' "$meta_json" "pages-work/files/updates.json" "$target_dir" "$target_name"

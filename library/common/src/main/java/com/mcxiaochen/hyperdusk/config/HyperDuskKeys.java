@@ -30,7 +30,7 @@ public final class HyperDuskKeys {
     /** 模块全局总开关。 */
     public static final String PREF_MODULE_ENABLED = "module.enabled";
 
-    /** 应用内更新配置（通道：stable/ci；渠道：cn/global）。 */
+    /** 应用内更新配置（通道：stable/beta/ci；渠道：cn/global）。 */
     public static final String PREF_UPDATE_CHANNEL = "update.channel";
     public static final String PREF_UPDATE_MIRROR = "update.mirror";
 

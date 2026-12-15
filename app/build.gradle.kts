@@ -14,11 +14,21 @@ val gitHash: String by lazy { runGitCommand("rev-parse", "--short", "HEAD") ?: "
 val gitCommitCount: Int by lazy {
     runGitCommand("rev-list", "--count", "HEAD")?.toIntOrNull()?.coerceAtLeast(1) ?: 2
 }
+val defaultVersionName = "0.2.0"
+val resolvedVersionName: String by lazy {
+    (findProperty("appVersionName") as? String)?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable("HYPERDUSK_VERSION_NAME").orNull?.takeIf { it.isNotBlank() }
+        ?: defaultVersionName
+}
 val updateChannel: String by lazy {
     val raw = (findProperty("updateChannel") as? String)
         ?: providers.environmentVariable("HYPERDUSK_UPDATE_CHANNEL").orNull
         ?: "ci"
-    if (raw.equals("stable", ignoreCase = true)) "stable" else "ci"
+    when (raw.lowercase()) {
+        "stable" -> "stable"
+        "beta" -> "beta"
+        else -> "ci"
+    }
 }
 
 fun runGitCommand(vararg args: String): String? = runCatching {
@@ -47,7 +57,7 @@ android {
         minSdk = 37
         targetSdk = 37
         versionCode = gitCommitCount
-        versionName = "0.1.3"
+        versionName = resolvedVersionName
 
         val buildTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss").apply {
             timeZone = TimeZone.getTimeZone("Asia/Shanghai")

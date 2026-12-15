@@ -5,25 +5,32 @@ import {
   Download,
   ExternalLink,
   Flashlight,
+  FlaskConical,
   GitBranch,
   Globe,
+  Hand,
   Layers,
   Moon,
   Palette,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Sun,
   Terminal,
   Zap,
 } from 'lucide-react'
-import type { ChannelRelease, UpdatesManifest } from './types/updates'
+import type { ChannelRelease, UpdateChannel, UpdatesManifest } from './types/updates'
 
 const GITHUB_REPO = 'https://github.com/mcxiaochenn/HyperDusk'
 const GITHUB_RELEASES = `${GITHUB_REPO}/releases`
 const BLOG_URL = 'https://blog.mcxiaochen.top'
 
 const FEATURES = [
+  {
+    icon: Hand,
+    title: '桌面单手图标下沉手势',
+    desc: '在 HyperOS 4 桌面与已展开文件夹内贴边上滑，当前页图标与大小文件夹按 120fps 物理弹簧与原生硬件流光玻璃聚拢至拇指区，松手即开。',
+    tag: 'HyperOS 4 · 120fps',
+  },
   {
     icon: Flashlight,
     title: '系统快捷手势扩展',
@@ -38,24 +45,19 @@ const FEATURES = [
   },
   {
     icon: ShieldCheck,
-    title: '统一签名无损切换',
-    desc: 'CI 开发版与 Release 稳定版均使用同一套正式 Release 密钥签名，可直接覆盖升级或在通道间切换，无需卸载重置配置。',
-    tag: '同签名覆盖',
-  },
-  {
-    icon: RefreshCw,
-    title: '智能渠道与双模安装',
-    desc: '首次启动自动识别系统 CN 标识匹配加速渠道；支持 Root 流式静默安装，无 Root 或失败时平滑降级至系统安装器。',
-    tag: 'Root + 降级兜底',
+    title: '三通道统一签名无损切换',
+    desc: '稳定版（Release）、预览版（Beta Pre-Release）与开发版（CI）共用同一套正式 Release 签名，支持三通道覆盖切换与大陆 EdgeOne 加速分发。',
+    tag: '三通道同签名',
   },
 ]
 
 const SCOPES = [
-  { pkg: 'system', name: '系统框架', role: '手势按键与软重启作用域' },
+  { pkg: 'system', name: '系统框架', role: '手势按键、实时桌面桥接与软重启作用域' },
   { pkg: 'com.android.settings', name: '系统设置', role: '设置入口与手势联动' },
-  { pkg: 'com.android.systemui', name: '系统界面', role: '状态栏与界面交互增强' },
+  { pkg: 'com.android.systemui', name: '系统界面', role: '边缘手势监控与图标下沉渲染舞台' },
   { pkg: 'com.miui.securitycore', name: '安全核心', role: '快捷手势与背部敲击宿主' },
   { pkg: 'com.android.thememanager', name: '主题商店', role: '本地主题导入与管理增强' },
+  { pkg: 'com.miui.home', name: '系统桌面', role: 'HyperOS 4 桌面布局与原生文件夹联动' },
 ]
 
 function formatBytes(bytes?: number): string {
@@ -73,17 +75,55 @@ function resolveDownloadHref(downloadUrl: string): string {
   return `./${clean}`
 }
 
+const CHANNEL_META: Record<
+  UpdateChannel,
+  {
+    title: string
+    subtitle: string
+    badge: string
+    emptyText: string
+    emphasize: boolean
+  }
+> = {
+  stable: {
+    title: '稳定版 (Stable)',
+    subtitle: '更新通道 → 稳定版 · GitHub Release',
+    badge: '推荐日常使用',
+    emptyText:
+      '当前 pages/files/release/ 暂未索引到正式版 Tag；发布无后缀 v* 正式 Tag 后将自动同步，也可先前往 GitHub Releases 查看。',
+    emphasize: true,
+  },
+  beta: {
+    title: '预览版 (Beta)',
+    subtitle: '更新通道 → 预览版 · Pre-Release',
+    badge: '公开测试版',
+    emptyText:
+      '当前 pages/files/beta/ 暂未索引到预发布 Tag；发布 v*-beta.* Tag 后将作为 GitHub Pre-Release 同步至此，隔离 CI 不稳定改动。',
+    emphasize: false,
+  },
+  ci: {
+    title: '开发版 (CI Build)',
+    subtitle: '更新通道 → 开发版 · 仅 CI / 加速站',
+    badge: '主干最新构建',
+    emptyText:
+      '当前暂未读取到 CI 构建索引，推送代码到 main 分支后工作流会自动上传至 pages/files/ci/（不进入 GitHub Releases）。',
+    emphasize: false,
+  },
+}
+
 function ChannelCard({
   kind,
   release,
   loading,
 }: {
-  kind: 'stable' | 'ci'
+  kind: UpdateChannel
   release?: ChannelRelease | null
   loading: boolean
 }) {
   const [copied, setCopied] = useState(false)
+  const meta = CHANNEL_META[kind]
   const isStable = kind === 'stable'
+  const isBeta = kind === 'beta'
 
   const handleCopySha = async (sha: string) => {
     try {
@@ -101,36 +141,42 @@ function ChannelCard({
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
               style={{
                 background: 'var(--accent-subtle)',
                 color: 'var(--accent)',
               }}
             >
-              {isStable ? <ShieldCheck className="h-5 w-5" /> : <Zap className="h-5 w-5" />}
+              {isStable ? (
+                <ShieldCheck className="h-5 w-5" />
+              ) : isBeta ? (
+                <FlaskConical className="h-5 w-5" />
+              ) : (
+                <Zap className="h-5 w-5" />
+              )}
             </span>
             <div>
               <h3
                 className="text-lg font-bold tracking-tight"
                 style={{ fontFamily: 'var(--font-display)', color: 'var(--foreground)' }}
               >
-                {isStable ? '稳定版 (Stable)' : '开发版 (CI Build)'}
+                {meta.title}
               </h3>
               <p className="text-xs" style={{ color: 'var(--foreground-muted)' }}>
-                {isStable ? '对应设置「更新通道 → 稳定版」' : '对应设置「更新通道 → 开发版」'}
+                {meta.subtitle}
               </p>
             </div>
           </div>
 
           <span
-            className="rounded-full px-3 py-1 text-xs font-semibold"
+            className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
             style={{
-              background: isStable ? 'var(--accent-subtle)' : 'var(--surface-2)',
-              color: isStable ? 'var(--accent)' : 'var(--foreground-secondary)',
+              background: isStable || isBeta ? 'var(--accent-subtle)' : 'var(--surface-2)',
+              color: isStable || isBeta ? 'var(--accent)' : 'var(--foreground-secondary)',
               border: '1px solid var(--glass-border)',
             }}
           >
-            {isStable ? '推荐日常使用' : '主干最新构建'}
+            {meta.badge}
           </span>
         </div>
 
@@ -235,9 +281,7 @@ function ChannelCard({
               border: '1px dashed var(--glass-border)',
             }}
           >
-            {isStable
-              ? '当前 pages/files/release/ 暂未索引到正式 Tag 构建；下次打 v* Tag 发布后将自动同步到这里，也可先前往 GitHub Releases 查看历史版本。'
-              : '当前暂未读取到 CI 构建索引，推送代码到 main 分支后工作流会自动上传至 pages/files/ci/。'}
+            {meta.emptyText}
           </div>
         )}
       </div>
@@ -332,8 +376,9 @@ export default function App() {
   }
 
   const stableRelease = manifest?.channels?.stable ?? null
+  const betaRelease = manifest?.channels?.beta ?? null
   const ciRelease = manifest?.channels?.ci ?? null
-  const primaryRelease = stableRelease ?? ciRelease
+  const primaryRelease = stableRelease ?? betaRelease ?? ciRelease
 
   return (
     <div className="relative min-h-dvh">
@@ -457,7 +502,7 @@ export default function App() {
                 className="max-w-xl text-base leading-relaxed md:text-lg"
                 style={{ color: 'var(--foreground-secondary)' }}
               >
-                HyperDusk 基于新版 libxposed API 102 与纯原生 MIUIX 界面构建，提供便捷手势、主题导入优化与双通道应用内自动更新。
+                HyperDusk 基于新版 libxposed API 102 与纯原生 MIUIX 界面构建，提供单手图标下沉、系统手势扩展、主题导入优化与稳定/预览/CI 三通道应用内自动更新。
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -473,7 +518,12 @@ export default function App() {
                   >
                     <Download className="h-4 w-4" />
                     <span>
-                      立即下载 {stableRelease ? `v${stableRelease.versionName}` : `CI #${primaryRelease.versionCode}`}
+                      立即下载{' '}
+                      {stableRelease
+                        ? `v${stableRelease.versionName}`
+                        : betaRelease
+                          ? `v${betaRelease.versionName}`
+                          : `CI #${primaryRelease.versionCode}`}
                     </span>
                   </a>
                 ) : (
@@ -502,7 +552,7 @@ export default function App() {
                   }}
                 >
                   <Layers className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-                  <span>对比稳定版 / 开发版</span>
+                  <span>对比三通道版本</span>
                 </a>
               </div>
             </div>
@@ -548,9 +598,9 @@ export default function App() {
                   </dd>
                 </div>
                 <div className="flex items-center justify-between">
-                  <dt style={{ color: 'var(--foreground-muted)' }}>全球稳定版源</dt>
+                  <dt style={{ color: 'var(--foreground-muted)' }}>全球稳定 / 预览源</dt>
                   <dd className="font-mono" style={{ color: 'var(--foreground-secondary)' }}>
-                    GitHub Releases
+                    GitHub Release / Pre-Release
                   </dd>
                 </div>
                 <div className="flex items-center justify-between">
@@ -572,10 +622,10 @@ export default function App() {
                 className="text-2xl font-bold tracking-tight"
                 style={{ fontFamily: 'var(--font-display)', color: 'var(--foreground)' }}
               >
-                下载中心 · 双通道分发
+                下载中心 · 三通道分发
               </h2>
               <p className="mt-1 text-sm" style={{ color: 'var(--foreground-secondary)' }}>
-                所有 APK 均由 GitHub Actions 自动构建并同步至本站点 <code className="font-mono">/files/</code> 目录，稳定版与开发版签名完全一致。
+                稳定版与预览版进入 GitHub Releases（预览版标记为 Pre-Release），开发版仅存于 CI 与本加速站 <code className="font-mono">/files/</code>；三通道签名完全一致。
               </p>
             </div>
             <span
@@ -590,8 +640,9 @@ export default function App() {
             </span>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-5 lg:grid-cols-3">
             <ChannelCard kind="stable" release={stableRelease} loading={loadingManifest} />
+            <ChannelCard kind="beta" release={betaRelease} loading={loadingManifest} />
             <ChannelCard kind="ci" release={ciRelease} loading={loadingManifest} />
           </div>
         </section>

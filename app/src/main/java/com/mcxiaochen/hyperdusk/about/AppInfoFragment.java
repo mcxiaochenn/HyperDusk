@@ -23,6 +23,7 @@ import com.mcxiaochen.hyperdusk.config.HyperDuskKeys;
 import com.mcxiaochen.hyperdusk.dashboard.SettingsPreferenceFragment;
 import com.mcxiaochen.hyperdusk.prefs.LayoutPreference;
 import com.mcxiaochen.hyperdusk.ui.Refreshable;
+import com.mcxiaochen.hyperdusk.update.UpdateConfig;
 
 /** 关于页 → 应用信息二级页：沿用 DeviceInfoCard 同款信息卡布局集中展示框架、子功能与版本元数据。 */
 public class AppInfoFragment extends SettingsPreferenceFragment
@@ -91,7 +92,7 @@ public class AppInfoFragment extends SettingsPreferenceFragment
     public static String formatActiveFeatures() {
         int enabled = 0;
         for (String key : HyperDuskKeys.FEATURE_KEYS) {
-            if (PrefsBridge.getBoolean(key, true)) {
+            if (PrefsBridge.getBoolean(key, HyperDuskKeys.defaultFeatureEnabled(key))) {
                 enabled++;
             }
         }
@@ -100,7 +101,8 @@ public class AppInfoFragment extends SettingsPreferenceFragment
 
     @NonNull
     private static String formatVersionSummary() {
-        return "v" + BuildConfig.VERSION_NAME + " (#" + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")";
+        String builtLabel = UpdateConfig.getChannelShortLabel(UpdateConfig.getDefaultChannel());
+        return "v" + BuildConfig.VERSION_NAME + " [" + builtLabel + "] (#" + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")";
     }
 
     @Override

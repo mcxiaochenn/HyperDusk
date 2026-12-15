@@ -32,12 +32,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 根据「更新渠道（中国大陆 / 全球）」与「更新通道（稳定版 / 开发版）」检查远端最新版本。
+ * 根据「更新渠道（中国大陆 / 全球）」与「更新通道（稳定版 / 预览版 Beta / 开发版 CI）」检查远端最新版本。
  *
  * 路由规则：
  * - 全球 + 稳定版：GitHub Releases API (latest)
- * - 全球 + 开发版：GitHub pages 分支 raw 文件 (raw.githubusercontent.com/.../pages/files/updates.json -> ci)
- * - 中国大陆 + 稳定版/开发版：https://hyperdusk.mcxiaochen.top/files/updates.json
+ * - 全球 + 预览版（Beta）：GitHub Releases API (releases?per_page=20)，优先最新 Pre-Release，
+ *   若存在更新的正式版 Release 则自动平滑毕业（绝不拉取 CI）
+ * - 全球 + 开发版（CI）：GitHub pages 分支 raw 文件 (raw.githubusercontent.com/.../pages/files/updates.json -> ci)
+ * - 中国大陆 + 三通道：https://hyperdusk.mcxiaochen.top/files/updates.json（预览版同样在存在更新正式版时自动平滑毕业）
  */
 public final class UpdateChecker {
 
@@ -49,7 +51,8 @@ public final class UpdateChecker {
 
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 20_000;
-    private static final Pattern VERSION_CODE_PATTERN = Pattern.compile("(?i)version\\s*code\\s*[:：=]\\s*(\\d+)");
+    private static final Pattern VERSION_CODE_PATTERN = Pattern.compile("(?i)version\\s*code\\s*[:：=]\\s*`?(\\d+)`?");
+    private static final Pattern COMMIT_HASH_PATTERN = Pattern.compile("(?i)commit\\s*[:：=]\\s*(?:\\[([0-9a-f]{6,40})\\]|`?([0-9a-f]{6,40})`?)");
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "hyperdusk-update-check");
         t.setDaemon(true);
@@ -69,7 +72,9 @@ public final class UpdateChecker {
             try {
                 UpdateInfo info;
                 if (UpdateConfig.MIRROR_GLOBAL.equals(mirror) && UpdateConfig.CHANNEL_STABLE.equals(channel)) {
-                    info = fetchFromGithubLatestRelease(mirror, channel);
+                    info = fetchFromGithubLatestRelease(mirror);
+                } else if (UpdateConfig.MIRROR_GLOBAL.equals(mirror) && UpdateConfig.CHANNEL_BETA.equals(channel)) {
+                    info = fetchFromGithubBetaRelease(mirror);
                 } else if (UpdateConfig.MIRROR_GLOBAL.equals(mirror)) {
                     String baseUrl = UpdateConfig.getGlobalPagesRawBaseUrl();
                     info = fetchFromPagesManifest(baseUrl, mirror, channel);
@@ -88,19 +93,39 @@ public final class UpdateChecker {
     @NonNull
     private static UpdateInfo fetchFromPagesManifest(@NonNull String baseUrl,
                                                      @NonNull String mirror,
-                                                     @NonNull String channel) throws Exception {
+                                                     @NonNull String requestedChannel) throws Exception {
         String manifestUrl = baseUrl + "/files/updates.json?t=" + (System.currentTimeMillis() / 60_000L);
         String body = httpGetText(manifestUrl, false);
         JSONObject root = new JSONObject(body);
         JSONObject channels = root.optJSONObject("channels");
-        JSONObject entry = channels != null ? channels.optJSONObject(channel) : null;
+
+        if (UpdateConfig.CHANNEL_BETA.equals(requestedChannel)) {
+            JSONObject betaEntry = channels != null ? channels.optJSONObject(UpdateConfig.CHANNEL_BETA) : null;
+            JSONObject stableEntry = channels != null ? channels.optJSONObject(UpdateConfig.CHANNEL_STABLE) : null;
+            UpdateInfo betaInfo = betaEntry != null ? parseManifestEntry(baseUrl, mirror, UpdateConfig.CHANNEL_BETA, betaEntry) : null;
+            UpdateInfo stableInfo = stableEntry != null ? parseManifestEntry(baseUrl, mirror, UpdateConfig.CHANNEL_STABLE, stableEntry) : null;
+            UpdateInfo chosen = chooseBetaOrNewerStable(betaInfo, stableInfo);
+            if (chosen == null) {
+                throw new IOException("当前渠道暂未索引到预览版或稳定版安装包，请先发布 Release 或切换为「开发版（CI）」");
+            }
+            return chosen;
+        }
+
+        JSONObject entry = channels != null ? channels.optJSONObject(requestedChannel) : null;
         if (entry == null) {
-            if (UpdateConfig.CHANNEL_STABLE.equals(channel)) {
-                throw new IOException("当前渠道暂未索引到稳定版安装包，请先发布新 Release 或切换为「开发版 / 全球」");
+            if (UpdateConfig.CHANNEL_STABLE.equals(requestedChannel)) {
+                throw new IOException("当前渠道暂未索引到稳定版安装包，请先发布正式 Release 或切换为「预览版 / 开发版」");
             }
             throw new IOException("当前渠道暂未索引到开发版构建，请等待 CI 构建完成");
         }
+        return parseManifestEntry(baseUrl, mirror, requestedChannel, entry);
+    }
 
+    @NonNull
+    private static UpdateInfo parseManifestEntry(@NonNull String baseUrl,
+                                                 @NonNull String mirror,
+                                                 @NonNull String channel,
+                                                 @NonNull JSONObject entry) throws Exception {
         String rawUrl = entry.optString("downloadUrl", "");
         String downloadUrl = resolveUrl(baseUrl, rawUrl);
         if (TextUtils.isEmpty(downloadUrl)) {
@@ -138,12 +163,57 @@ public final class UpdateChecker {
     }
 
     @NonNull
-    private static UpdateInfo fetchFromGithubLatestRelease(@NonNull String mirror,
-                                                           @NonNull String channel) throws Exception {
+    private static UpdateInfo fetchFromGithubLatestRelease(@NonNull String mirror) throws Exception {
         String apiUrl = UpdateConfig.getGithubLatestReleaseApiUrl();
         String body = httpGetText(apiUrl, true);
         JSONObject release = new JSONObject(body);
+        UpdateInfo info = parseGithubRelease(release, mirror, UpdateConfig.CHANNEL_STABLE);
+        if (info == null) {
+            throw new IOException("最新 Release 未附带 APK 安装包");
+        }
+        return info;
+    }
 
+    @NonNull
+    private static UpdateInfo fetchFromGithubBetaRelease(@NonNull String mirror) throws Exception {
+        String apiUrl = UpdateConfig.getGithubReleasesListApiUrl();
+        String body = httpGetText(apiUrl, true);
+        JSONArray releases = new JSONArray(body);
+
+        UpdateInfo latestBeta = null;
+        UpdateInfo latestStable = null;
+        for (int i = 0; i < releases.length(); i++) {
+            JSONObject release = releases.optJSONObject(i);
+            if (release == null || release.optBoolean("draft", false)) continue;
+            boolean prerelease = release.optBoolean("prerelease", false);
+            if (prerelease && latestBeta == null) {
+                latestBeta = parseGithubRelease(release, mirror, UpdateConfig.CHANNEL_BETA);
+            } else if (!prerelease && latestStable == null) {
+                latestStable = parseGithubRelease(release, mirror, UpdateConfig.CHANNEL_STABLE);
+            }
+            if (latestBeta != null && latestStable != null) break;
+        }
+
+        UpdateInfo chosen = chooseBetaOrNewerStable(latestBeta, latestStable);
+        if (chosen == null) {
+            throw new IOException("GitHub Releases 暂未发布预览版或稳定版安装包");
+        }
+        return chosen;
+    }
+
+    @Nullable
+    private static UpdateInfo chooseBetaOrNewerStable(@Nullable UpdateInfo betaInfo,
+                                                      @Nullable UpdateInfo stableInfo) {
+        if (betaInfo != null && stableInfo != null) {
+            return UpdateInfo.compareRemote(stableInfo, betaInfo) > 0 ? stableInfo : betaInfo;
+        }
+        return betaInfo != null ? betaInfo : stableInfo;
+    }
+
+    @Nullable
+    private static UpdateInfo parseGithubRelease(@NonNull JSONObject release,
+                                                 @NonNull String mirror,
+                                                 @NonNull String channel) {
         String tagName = release.optString("tag_name", "");
         String versionName = tagName.startsWith("v") || tagName.startsWith("V") ? tagName.substring(1) : tagName;
         if (TextUtils.isEmpty(versionName)) {
@@ -173,13 +243,14 @@ public final class UpdateChecker {
             }
         }
         if (chosenApk == null) {
-            throw new IOException("最新 Release 未附带 APK 安装包");
+            return null;
         }
 
         String apkName = chosenApk.optString("name", "HyperDusk-release.apk");
         String downloadUrl = chosenApk.optString("browser_download_url", "");
         long sizeBytes = chosenApk.optLong("size", -1L);
         int versionCode = parseVersionCodeFromBody(releaseBody);
+        String gitHash = parseGitHashFromBody(releaseBody);
         String sha256 = resolveSha256FromChecksums(checksumsUrl, apkName);
 
         return new UpdateInfo(
@@ -187,7 +258,7 @@ public final class UpdateChecker {
             mirror,
             versionName,
             versionCode,
-            "",
+            gitHash,
             publishedAt,
             releaseBody,
             downloadUrl,
@@ -196,6 +267,19 @@ public final class UpdateChecker {
             sizeBytes,
             htmlUrl
         );
+    }
+
+    @NonNull
+    private static String parseGitHashFromBody(@Nullable String body) {
+        if (TextUtils.isEmpty(body)) return "";
+        Matcher matcher = COMMIT_HASH_PATTERN.matcher(body);
+        if (matcher.find()) {
+            String first = matcher.group(1);
+            String second = matcher.group(2);
+            String found = !TextUtils.isEmpty(first) ? first : second;
+            return found == null ? "" : found;
+        }
+        return "";
     }
 
     private static int parseVersionCodeFromBody(@Nullable String body) {

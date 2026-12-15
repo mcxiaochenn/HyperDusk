@@ -59,9 +59,17 @@ public final class UpdateInfo {
         this.releasePageUrl = releasePageUrl == null ? "" : releasePageUrl.trim();
     }
 
+    public boolean isChannelSwitch(@NonNull String localBuiltChannel) {
+        return !TextUtils.isEmpty(localBuiltChannel) && !localBuiltChannel.equalsIgnoreCase(channel);
+    }
+
+    public boolean isDowngrade(int localVersionCode) {
+        return versionCode > 0 && localVersionCode > 0 && versionCode < localVersionCode;
+    }
+
     /**
      * 判断远端包是否需要向用户提示更新：
-     * 1. 若用户切换了更新通道（例如当前为 ci，切换到了 stable 且存在远端发布），允许提示切换。
+     * 1. 若用户切换了更新通道（例如当前为 ci，切换到了 beta / stable 且存在远端发布），允许提示切换。
      * 2. 否则按 versionCode -> semver -> gitHash 递进比对。
      */
     public boolean isUpdateAvailable(int localVersionCode,
@@ -71,8 +79,7 @@ public final class UpdateInfo {
         if (TextUtils.isEmpty(downloadUrl)) {
             return false;
         }
-        boolean switchingChannel = !TextUtils.isEmpty(localBuiltChannel)
-            && !localBuiltChannel.equalsIgnoreCase(channel);
+        boolean switchingChannel = isChannelSwitch(localBuiltChannel);
         if (switchingChannel) {
             if (versionCode > 0 && versionCode == localVersionCode
                 && !TextUtils.isEmpty(gitHash) && gitHash.equalsIgnoreCase(localGitHash)) {
@@ -97,6 +104,20 @@ public final class UpdateInfo {
             && !gitHash.equalsIgnoreCase(localGitHash);
     }
 
+    /**
+     * 比较两个远端更新元数据的新旧程度（优先 versionCode，其次 SemVer 含预发布后缀）。
+     */
+    public static int compareRemote(@NonNull UpdateInfo a, @NonNull UpdateInfo b) {
+        if (a.versionCode > 0 && b.versionCode > 0 && a.versionCode != b.versionCode) {
+            return Integer.compare(a.versionCode, b.versionCode);
+        }
+        int semverCmp = compareSemver(a.versionName, b.versionName);
+        if (semverCmp != 0) {
+            return semverCmp;
+        }
+        return Integer.compare(a.versionCode, b.versionCode);
+    }
+
     public static int compareSemver(@Nullable String remote, @Nullable String local) {
         int[] r = parseSemverParts(remote);
         int[] l = parseSemverParts(local);
@@ -108,7 +129,53 @@ public final class UpdateInfo {
                 return Integer.compare(rv, lv);
             }
         }
+        String rPre = extractPreRelease(remote);
+        String lPre = extractPreRelease(local);
+        if (TextUtils.isEmpty(rPre) && TextUtils.isEmpty(lPre)) {
+            return 0;
+        }
+        // 正式版 (无预发布后缀) > 预发布版 (如 0.2.0 > 0.2.0-beta.1)
+        if (TextUtils.isEmpty(rPre)) return 1;
+        if (TextUtils.isEmpty(lPre)) return -1;
+        return comparePreReleaseIdentifiers(rPre, lPre);
+    }
+
+    private static String extractPreRelease(@Nullable String raw) {
+        if (TextUtils.isEmpty(raw)) return "";
+        String cleaned = raw.trim();
+        int dash = cleaned.indexOf('-');
+        return dash >= 0 && dash + 1 < cleaned.length() ? cleaned.substring(dash + 1) : "";
+    }
+
+    private static int comparePreReleaseIdentifiers(@NonNull String a, @NonNull String b) {
+        String[] pa = a.split("\\.");
+        String[] pb = b.split("\\.");
+        int len = Math.max(pa.length, pb.length);
+        for (int i = 0; i < len; i++) {
+            if (i >= pa.length) return -1;
+            if (i >= pb.length) return 1;
+            String sa = pa[i];
+            String sb = pb[i];
+            Integer na = tryParseInt(sa);
+            Integer nb = tryParseInt(sb);
+            int cmp;
+            if (na != null && nb != null) {
+                cmp = Integer.compare(na, nb);
+            } else {
+                cmp = sa.compareToIgnoreCase(sb);
+            }
+            if (cmp != 0) return cmp;
+        }
         return 0;
+    }
+
+    @Nullable
+    private static Integer tryParseInt(@NonNull String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     private static int[] parseSemverParts(@Nullable String raw) {

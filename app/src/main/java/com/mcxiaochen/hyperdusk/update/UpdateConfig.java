@@ -22,11 +22,12 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * 更新通道（稳定版 / 开发版）与更新渠道（中国大陆 / 全球）的配置与首启自动识别。
+ * 更新通道（稳定版 / 预览版 Beta / 开发版 CI）与更新渠道（中国大陆 / 全球）的配置与首启自动识别。
  */
 public final class UpdateConfig {
 
     public static final String CHANNEL_STABLE = "stable";
+    public static final String CHANNEL_BETA = "beta";
     public static final String CHANNEL_CI = "ci";
 
     public static final String MIRROR_CN = "cn";
@@ -52,14 +53,25 @@ public final class UpdateConfig {
     }
 
     @NonNull
+    public static String normalizeChannel(String raw) {
+        if (CHANNEL_STABLE.equalsIgnoreCase(raw)) {
+            return CHANNEL_STABLE;
+        }
+        if (CHANNEL_BETA.equalsIgnoreCase(raw)) {
+            return CHANNEL_BETA;
+        }
+        return CHANNEL_CI;
+    }
+
+    @NonNull
     public static String getDefaultChannel() {
-        return CHANNEL_STABLE.equalsIgnoreCase(BuildConfig.UPDATE_CHANNEL) ? CHANNEL_STABLE : CHANNEL_CI;
+        return normalizeChannel(BuildConfig.UPDATE_CHANNEL);
     }
 
     @NonNull
     public static String getChannel() {
         String value = PrefsBridge.getString(HyperDuskKeys.PREF_UPDATE_CHANNEL, getDefaultChannel());
-        return CHANNEL_STABLE.equals(value) ? CHANNEL_STABLE : CHANNEL_CI;
+        return normalizeChannel(value);
     }
 
     @NonNull
@@ -71,7 +83,16 @@ public final class UpdateConfig {
 
     @NonNull
     public static String getChannelLabel(@NonNull String channel) {
-        return CHANNEL_STABLE.equals(channel) ? "稳定版" : "开发版";
+        if (CHANNEL_STABLE.equals(channel)) return "稳定版";
+        if (CHANNEL_BETA.equals(channel)) return "预览版（Beta）";
+        return "开发版（CI）";
+    }
+
+    @NonNull
+    public static String getChannelShortLabel(@NonNull String channel) {
+        if (CHANNEL_STABLE.equals(channel)) return "稳定版";
+        if (CHANNEL_BETA.equals(channel)) return "预览版";
+        return "开发版";
     }
 
     @NonNull
@@ -81,9 +102,13 @@ public final class UpdateConfig {
 
     @NonNull
     public static String getChannelSummary(@NonNull String channel) {
-        return CHANNEL_STABLE.equals(channel)
-            ? "稳定版（从 Release 拉取正式发布 APK）"
-            : "开发版（从 CI 构建拉取最新测试 APK）";
+        if (CHANNEL_STABLE.equals(channel)) {
+            return "稳定版（仅从正式 Release 拉取稳定发布包）";
+        }
+        if (CHANNEL_BETA.equals(channel)) {
+            return "预览版（优先 Pre-Release 公测包，遇更新正式版自动毕业，隔离 CI）";
+        }
+        return "开发版（从主干 CI 构建拉取最新测试包）";
     }
 
     @NonNull
@@ -106,6 +131,11 @@ public final class UpdateConfig {
     @NonNull
     public static String getGithubLatestReleaseApiUrl() {
         return "https://api.github.com/repos/" + BuildConfig.GITHUB_REPO + "/releases/latest";
+    }
+
+    @NonNull
+    public static String getGithubReleasesListApiUrl() {
+        return "https://api.github.com/repos/" + BuildConfig.GITHUB_REPO + "/releases?per_page=20";
     }
 
     @NonNull

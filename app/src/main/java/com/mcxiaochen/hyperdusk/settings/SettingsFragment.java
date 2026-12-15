@@ -128,7 +128,9 @@ public class SettingsFragment extends BasePreferenceFragment
         }
         Preference checkUpdate = findPreference("pref_check_update");
         if (checkUpdate != null) {
-            checkUpdate.setSummary("当前版本：v" + BuildConfig.VERSION_NAME + " (#" + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")");
+            String builtLabel = UpdateConfig.getChannelShortLabel(UpdateConfig.getDefaultChannel());
+            checkUpdate.setSummary("当前版本：v" + BuildConfig.VERSION_NAME + " [" + builtLabel + "] (#"
+                + BuildConfig.VERSION_CODE + " · " + BuildConfig.GIT_HASH + ")");
         }
     }
 
