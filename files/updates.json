@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16 07:18:16",
+  "updatedAt": "2026-12-16 07:28:50",
   "channels": {
     "ci": {
-      "versionName": "0.2.0-dev.83",
-      "versionCode": 83,
-      "gitHash": "4236fa8",
-      "buildTime": "2026-12-16 07:18:16",
-      "fileName": "HyperDusk-0.2.0-c83-4236fa8-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.2.0-c83-4236fa8-release.apk",
-      "sha256": "662ae1d27c6083c79919ecbd5d912b476744100badd26a3c0e8ba22e89a38c3e",
-      "sizeBytes": 3422008,
-      "changelog": "feat(release): add 3-channel distribution (stable/beta/ci) and finish Phase 5 wrap-up",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/4236fa870fc4e06d198ecd1826d0bdbd7af84577",
+      "versionName": "0.2.0-dev.84",
+      "versionCode": 84,
+      "gitHash": "195204f",
+      "buildTime": "2026-12-16 07:28:50",
+      "fileName": "HyperDusk-0.2.0-c84-195204f-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.2.0-c84-195204f-release.apk",
+      "sha256": "edb07ad7ba092416538409256ee28cfc16493708d3251d076ab4b2c7853632ac",
+      "sizeBytes": 3422025,
+      "changelog": "fix(update): stop beta channel from falling back to old stable when no beta exists",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/195204fe8420917bac241cab25ad647e0f656839",
       "prerelease": false
     },
     "stable": {
