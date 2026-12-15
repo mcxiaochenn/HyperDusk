@@ -36,9 +36,10 @@ internal class IconPullDownInputController(
 ) {
 
     interface OverlaySink {
-        fun onActivated(side: EdgePullDownStateMachine.Side, x: Float, y: Float): Boolean
-        fun onMove(x: Float, y: Float)
-        fun onCommit(x: Float, y: Float)
+        fun onHomeHorizontalSwipe(deltaPage: Int, uptimeMs: Long)
+        fun onActivated(side: EdgePullDownStateMachine.Side, downX: Float, downY: Float, x: Float, y: Float): Boolean
+        fun onMove(x: Float, y: Float, vx: Float, vy: Float)
+        fun onCommit(x: Float, y: Float, vx: Float, vy: Float)
         fun onCancel(reason: String)
     }
 
@@ -77,8 +78,18 @@ internal class IconPullDownInputController(
     private val stateMachine = EdgePullDownStateMachine(
         canStart = { homeGuard.canTriggerOnCurrentScreen() },
         listener = object : EdgePullDownStateMachine.Listener {
-            override fun onActivated(side: EdgePullDownStateMachine.Side, x: Float, y: Float) {
-                val accepted = overlaySink?.onActivated(side, x, y) ?: false
+            override fun onHomeHorizontalSwipe(deltaPage: Int, uptimeMs: Long) {
+                overlaySink?.onHomeHorizontalSwipe(deltaPage, uptimeMs)
+            }
+
+            override fun onActivated(
+                side: EdgePullDownStateMachine.Side,
+                downX: Float,
+                downY: Float,
+                x: Float,
+                y: Float,
+            ) {
+                val accepted = overlaySink?.onActivated(side, downX, downY, x, y) ?: false
                 if (!accepted) {
                     module.log(
                         Log.INFO,
@@ -96,17 +107,17 @@ internal class IconPullDownInputController(
                 )
             }
 
-            override fun onMove(x: Float, y: Float) {
-                overlaySink?.onMove(x, y)
+            override fun onMove(x: Float, y: Float, vx: Float, vy: Float) {
+                overlaySink?.onMove(x, y, vx, vy)
             }
 
-            override fun onCommit(x: Float, y: Float) {
+            override fun onCommit(x: Float, y: Float, vx: Float, vy: Float) {
                 module.log(
                     Log.INFO,
                     TAG,
-                    "icon_pulldown: COMMIT(x=${x.toInt()}, y=${y.toInt()})",
+                    "icon_pulldown: COMMIT(x=${x.toInt()}, y=${y.toInt()}, vy=${vy.toInt()})",
                 )
-                overlaySink?.onCommit(x, y)
+                overlaySink?.onCommit(x, y, vx, vy)
             }
 
             override fun onCancel(reason: String) {

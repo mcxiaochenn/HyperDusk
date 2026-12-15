@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Handler
@@ -14,21 +16,32 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
+import com.mcxiaochen.hyperdusk.hook.core.findClassOrNull
+import com.mcxiaochen.hyperdusk.hook.core.findMethodOrNull
 import io.github.libxposed.api.XposedModule
+import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * `SystemUI` 同进程桌面布局数据与图标缓存仓库。
+ * `SystemUI` 同进程桌面布局数据与 HyperOS 4 主题图标缓存仓库。
  *
- * 直接读取 `content://com.miui.home.launcher.settings/screens` 与 `/favorites`，
- * 监听 `ContentObserver` 变更自动刷新，并通过后台单线程异步解码和缓存应用图标 `Bitmap`。
+ * 特性：
+ *  - 读取 `content://com.miui.home.launcher.settings/screens` 与 `/favorites`（含 Deep Shortcut `icon` BLOB）；
+ *  - 512 槽位单键 `LruCache` 彻底避免 200+ 应用互相驱逐，并支持未命中即时补载；
+ *  - 接入系统原生 `miui.content.res.IconCustomizer` 实时同步 HyperOS 4 当前主题图标与超椭圆遮罩。
  */
 internal class LauncherLayoutRepository(
     private val module: XposedModule,
     private val context: Context,
 ) {
+
+    data class StyledIcon(
+        val bitmap: Bitmap,
+        val isPreStyled: Boolean,
+    )
 
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "hyperdusk-launcher-repo").apply { isDaemon = true }
@@ -39,9 +52,22 @@ internal class LauncherLayoutRepository(
     private val loading = AtomicBoolean(false)
     private val observerRegistered = AtomicBoolean(false)
 
-    private val iconCache = object : LruCache<String, Bitmap>(180) {
-        override fun sizeOf(key: String, value: Bitmap): Int = 1
+    /** 单键 512 槽位缓存，轻松容纳全桌面 + 全部大小文件夹 200+ 应用且永不自驱逐。 */
+    private val iconCache = object : LruCache<String, StyledIcon>(ICON_CACHE_CAPACITY) {
+        override fun sizeOf(key: String, value: StyledIcon): Int = 1
     }
+
+    /** 数据库 `favorites.icon` BLOB（用于 Deep Shortcut 如游戏加速 / Antigravity / LSPosed）。 */
+    private val shortcutIconBlobs = ConcurrentHashMap<Long, ByteArray>()
+
+    /** HyperOS 4 原生 `miui.content.res.IconCustomizer` 反射缓存。 */
+    private val iconCustomizerInit = AtomicBoolean(false)
+
+    @Volatile
+    private var getCustomizedIconMethod: Method? = null
+
+    @Volatile
+    private var generateIconStyleMethod: Method? = null
 
     @Volatile
     private var onDataChanged: (() -> Unit)? = null
@@ -51,6 +77,7 @@ internal class LauncherLayoutRepository(
     }
 
     fun startAndWarmup() {
+        ensureIconCustomizerResolved()
         registerObserverOnce()
         refreshAsync(force = true)
     }
@@ -63,12 +90,12 @@ internal class LauncherLayoutRepository(
         return current
     }
 
-    fun getCachedIcon(app: LauncherAppItem): Bitmap? {
+    /** 优先命中缓存，偶发未命中时即时同步加载并写入缓存，彻底杜绝单字占位。 */
+    fun getOrLoadIcon(app: LauncherAppItem): StyledIcon? {
         iconCache.get(app.iconCacheKey)?.let { return it }
-        if (app.packageName.isNotEmpty()) {
-            iconCache.get(app.packageName)?.let { return it }
-        }
-        return null
+        val loaded = loadStyledIcon(context.packageManager, app) ?: return null
+        iconCache.put(app.iconCacheKey, loaded)
+        return loaded
     }
 
     /** 按应用标题在指定屏（优先）或全局快照中反查 [LauncherAppItem]。 */
@@ -149,15 +176,18 @@ internal class LauncherLayoutRepository(
         if (!loading.compareAndSet(false, true)) return
         executor.execute {
             try {
+                ensureIconCustomizerResolved()
                 val loaded = loadFromProvider()
                 snapshotRef.set(loaded)
                 dirty.set(false)
-                preloadIcons(loaded)
+                val cachedCount = preloadIcons(loaded)
                 val totalSlots = loaded.pages.sumOf { it.slots.size }
                 module.log(
                     Log.INFO,
                     TAG,
-                    "icon_pulldown: launcher layout loaded (pages=${loaded.pages.size}, slots=$totalSlots, dock=${loaded.dockApps.size})",
+                    "icon_pulldown: launcher layout loaded (pages=${loaded.pages.size}, slots=$totalSlots, " +
+                        "dock=${loaded.dockApps.size}, icons=$cachedCount, blobs=${shortcutIconBlobs.size}, " +
+                        "customizer=${getCustomizedIconMethod != null})",
                 )
                 mainHandler.post { onDataChanged?.invoke() }
             } catch (t: Throwable) {
@@ -166,6 +196,24 @@ internal class LauncherLayoutRepository(
                 loading.set(false)
             }
         }
+    }
+
+    private fun ensureIconCustomizerResolved() {
+        if (!iconCustomizerInit.compareAndSet(false, true)) return
+        val cls = context.classLoader.findClassOrNull(CLASS_ICON_CUSTOMIZER)
+            ?: ClassLoader.getSystemClassLoader().findClassOrNull(CLASS_ICON_CUSTOMIZER)
+        if (cls == null) {
+            module.log(Log.INFO, TAG, "icon_pulldown: IconCustomizer not found, using G2 squircle fallback")
+            return
+        }
+        getCustomizedIconMethod = cls.findMethodOrNull(
+            "getCustomizedIcon",
+            arrayOf(Context::class.java, String::class.java, String::class.java, Drawable::class.java),
+        )
+        generateIconStyleMethod = cls.findMethodOrNull(
+            "generateIconStyleDrawable",
+            arrayOf(Drawable::class.java),
+        )
     }
 
     private fun registerObserverOnce() {
@@ -212,6 +260,7 @@ internal class LauncherLayoutRepository(
         )
 
         val rows = ArrayList<RawRow>(256)
+        val freshBlobs = HashMap<Long, ByteArray>()
         cr.query(URI_FAVORITES, null, null, null, null)?.use { c ->
             val idIdx = c.getColumnIndex("_id")
             val typeIdx = c.getColumnIndex("itemType")
@@ -223,12 +272,25 @@ internal class LauncherLayoutRepository(
             val syIdx = c.getColumnIndex("spanY")
             val titleIdx = c.getColumnIndex("title")
             val intentIdx = c.getColumnIndex("intent")
+            val iconIdx = c.getColumnIndex("icon")
             while (c.moveToNext()) {
                 if (idIdx < 0 || typeIdx < 0 || containerIdx < 0) continue
+                val rowId = c.getLong(idIdx)
+                val type = c.getInt(typeIdx)
+                if (iconIdx >= 0 && (type == ITEM_TYPE_SHORTCUT || type == ITEM_TYPE_DEEP_SHORTCUT)) {
+                    val blob = try {
+                        c.getBlob(iconIdx)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (blob != null && blob.isNotEmpty()) {
+                        freshBlobs[rowId] = blob
+                    }
+                }
                 rows.add(
                     RawRow(
-                        id = c.getLong(idIdx),
-                        itemType = c.getInt(typeIdx),
+                        id = rowId,
+                        itemType = type,
                         container = c.getLong(containerIdx),
                         screen = if (screenIdx >= 0) c.getLong(screenIdx) else -1L,
                         cellX = if (xIdx >= 0) c.getInt(xIdx) else 0,
@@ -241,8 +303,9 @@ internal class LauncherLayoutRepository(
                 )
             }
         }
+        shortcutIconBlobs.clear()
+        shortcutIconBlobs.putAll(freshBlobs)
 
-        // 按文件夹 container (>0) 归组子 App，按 cellY -> cellX 排序
         val folderChildrenMap = HashMap<Long, MutableList<LauncherAppItem>>()
         val dockApps = ArrayList<LauncherAppItem>()
 
@@ -289,7 +352,7 @@ internal class LauncherLayoutRepository(
                         children = children,
                     )
                 }
-                else -> null // 过滤小组件（itemType=4/19/1003）
+                else -> null
             }
             if (slot != null) {
                 screenSlots.getOrPut(r.screen) { ArrayList() }.add(slot)
@@ -384,9 +447,9 @@ internal class LauncherLayoutRepository(
         return raw
     }
 
-    private fun preloadIcons(snapshot: LauncherSnapshot) {
+    private fun preloadIcons(snapshot: LauncherSnapshot): Int {
         val pm = context.packageManager
-        val allApps = LinkedHashMap<String, LauncherAppItem>()
+        val allApps = LinkedHashMap<String, LauncherAppItem>(256)
         for (page in snapshot.pages) {
             for (slot in page.slots) {
                 when (slot) {
@@ -398,23 +461,50 @@ internal class LauncherLayoutRepository(
         }
         snapshot.dockApps.forEach { allApps[it.iconCacheKey] = it }
 
+        var count = 0
         for (app in allApps.values) {
-            if (iconCache.get(app.iconCacheKey) != null) continue
-            val bmp = loadIconBitmap(pm, app)
-            if (bmp != null) {
-                iconCache.put(app.iconCacheKey, bmp)
-                if (iconCache.get(app.packageName) == null) {
-                    iconCache.put(app.packageName, bmp)
+            if (iconCache.get(app.iconCacheKey) != null) {
+                count++
+                continue
+            }
+            val styled = loadStyledIcon(pm, app)
+            if (styled != null) {
+                iconCache.put(app.iconCacheKey, styled)
+                count++
+            }
+        }
+        return count
+    }
+
+    private fun loadStyledIcon(pm: PackageManager, app: LauncherAppItem): StyledIcon? {
+        // 1. 优先解码数据库 BLOB（Deep Shortcut 如游戏加速 / Antigravity / LSPosed）
+        val blob = shortcutIconBlobs[app.id]
+        if (blob != null && blob.isNotEmpty()) {
+            val rawBmp = try {
+                BitmapFactory.decodeByteArray(blob, 0, blob.size)
+            } catch (_: Throwable) {
+                null
+            }
+            if (rawBmp != null) {
+                val baseDr = BitmapDrawable(context.resources, rawBmp)
+                val styledDr = tryStyleShortcutDrawable(baseDr)
+                return if (styledDr != null) {
+                    StyledIcon(drawableToBitmap(styledDr, ICON_CACHE_PX), isPreStyled = true)
+                } else {
+                    StyledIcon(drawableToBitmap(baseDr, ICON_CACHE_PX), isPreStyled = false)
                 }
             }
         }
-    }
 
-    private fun loadIconBitmap(pm: PackageManager, app: LauncherAppItem): Bitmap? {
-        val drawable: Drawable = try {
+        // 2. 解析组件名与原始 Drawable
+        var pkg = app.packageName
+        var cls: String? = null
+        val rawDrawable: Drawable? = try {
             val intent = Intent.parseUri(app.intentUri, 0)
             val component = intent.component
             if (component != null) {
+                pkg = component.packageName
+                cls = component.className
                 pm.getActivityIcon(component)
             } else {
                 pm.getApplicationIcon(app.packageName)
@@ -423,10 +513,40 @@ internal class LauncherLayoutRepository(
             try {
                 pm.getApplicationIcon(app.packageName)
             } catch (_: Throwable) {
-                return null
+                null
             }
         }
-        return drawableToBitmap(drawable, ICON_CACHE_PX)
+
+        // 3. 优先通过 HyperOS 4 原生 IconCustomizer 获取当前主题与超椭圆遮罩后的图标
+        val customDr = tryGetHyperOsCustomizedIcon(pkg, cls, rawDrawable)
+        if (customDr != null) {
+            return StyledIcon(drawableToBitmap(customDr, ICON_CACHE_PX), isPreStyled = true)
+        }
+        val base = rawDrawable ?: return null
+        val generated = tryStyleShortcutDrawable(base)
+        return if (generated != null) {
+            StyledIcon(drawableToBitmap(generated, ICON_CACHE_PX), isPreStyled = true)
+        } else {
+            StyledIcon(drawableToBitmap(base, ICON_CACHE_PX), isPreStyled = false)
+        }
+    }
+
+    private fun tryGetHyperOsCustomizedIcon(pkg: String, cls: String?, original: Drawable?): Drawable? {
+        val m = getCustomizedIconMethod ?: return null
+        return try {
+            m.invoke(null, context, pkg, cls, original) as? Drawable
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun tryStyleShortcutDrawable(base: Drawable): Drawable? {
+        val m = generateIconStyleMethod ?: return null
+        return try {
+            m.invoke(null, base) as? Drawable
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
@@ -442,6 +562,7 @@ internal class LauncherLayoutRepository(
 
     private companion object {
         const val TAG = HyperDuskKeys.TAG
+        const val CLASS_ICON_CUSTOMIZER = "miui.content.res.IconCustomizer"
         val URI_SCREENS: Uri = Uri.parse("content://com.miui.home.launcher.settings/screens")
         val URI_FAVORITES: Uri = Uri.parse("content://com.miui.home.launcher.settings/favorites")
 
@@ -455,6 +576,7 @@ internal class LauncherLayoutRepository(
         const val ITEM_TYPE_BIG_FOLDER_2X2 = 22
         const val ITEM_TYPE_BIG_FOLDER_2X1 = 52
 
+        const val ICON_CACHE_CAPACITY = 512
         const val ICON_CACHE_PX = 144
     }
 }

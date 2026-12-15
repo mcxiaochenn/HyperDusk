@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
@@ -20,13 +21,13 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * `SystemUI` 侧图标下沉舞台生命周期管理器（ColorOS 14 原位聚拢架构）。
+ * `SystemUI` 侧图标下沉舞台生命周期管理器（ColorOS 14 流式交互 + HyperOS 4 美学）。
  *
- * 协同 [SystemServerHomeBridge] 与 [LauncherLayoutRepository]：
- *  1. 触发瞬间同步查询 `com.miui.home` 实时语义场景（自动感知当前页码 / 原生文件夹展开态 / 1px 坐标）；
- *  2. 融合 `LauncherProvider` 的 `144px` 图标缓存与 `intentUri`，构建每个图标独立的原位飞落轨迹；
- *  3. 第 0 帧提交后即刻通过 `SurfaceControl` 隐去原生桌面图层，保留底层实时壁纸，杜绝重影；
- *  4. 松手命中 App 直开、命中文件夹恢复桌面并派发原生 `ACTION_CLICK` 展开、命中空白则原位弹簧回弹。
+ * 协同 [SystemServerHomeBridge]、[LauncherLayoutRepository] 与 [IconPullDownStageView]：
+ *  1. 切屏瞬间防旧页：结合桌面横向翻页追踪与动态学习网格，在 `SemanticsPauseManager` 未恢复时自动纠偏新页；
+ *  2. 1:1 跟手回退：支持在触发侧边缘带或聚拢区下方实时向下回拖，中途可随时打断重聚，松手按真实速度弹簧放回；
+ *  3. 4 秒轻量心跳：按住思考任意时长均不会触发 12 秒看门狗误还原，同时保留进程崩溃/失焦兜底；
+ *  4. 跨图层柔和融合：将舞台着陆区间的连续透明度平滑同步至 `com.miui.home` `SurfaceControl`，彻底消除回弹割裂感。
  */
 internal class IconPullDownOverlayManager(
     private val module: XposedModule,
@@ -34,6 +35,13 @@ internal class IconPullDownOverlayManager(
     private val repository: LauncherLayoutRepository,
     private val homeBridge: SystemServerHomeBridge,
 ) : IconPullDownInputController.OverlaySink {
+
+    private data class LearnedDesktopGrid(
+        val gridLeft: Float,
+        val gridTop: Float,
+        val cellW: Float,
+        val cellH: Float,
+    )
 
     private val windowManager: WindowManager? =
         context.getSystemService(WindowManager::class.java)
@@ -43,9 +51,47 @@ internal class IconPullDownOverlayManager(
 
     private var stageView: IconPullDownStageView? = null
     private var attached: Boolean = false
-    private var launcherHidden: Boolean = false
+    private var lastAppliedLauncherAlpha: Float = 1f
 
-    override fun onActivated(side: EdgePullDownStateMachine.Side, x: Float, y: Float): Boolean {
+    // ---- 切屏防旧页状态 ----
+    private var lastConfirmedPageIndex: Int = -1
+    private var lastHorizontalSwipeMs: Long = 0L
+    private var pendingSwipeDelta: Int = 0
+    private var learnedGrid: LearnedDesktopGrid? = null
+
+    // ---- 1:1 跟手回退状态 ----
+    private var activeSide: EdgePullDownStateMachine.Side = EdgePullDownStateMachine.Side.RIGHT
+    private var gestureDownY: Float = 0f
+    private var peakUpY: Float = 0f
+    private var pullbackAnchorY: Float = 0f
+    private var inPullback: Boolean = false
+    private var activeClusterBounds: RectF = RectF()
+
+    // ---- 4 秒看门狗心跳 ----
+    private val heartbeatRunnable = object : Runnable {
+        override fun run() {
+            if (!attached || lastAppliedLauncherAlpha >= 0.999f) return
+            homeBridge.setLauncherAlpha(lastAppliedLauncherAlpha)
+            mainHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
+        }
+    }
+
+    override fun onHomeHorizontalSwipe(deltaPage: Int, uptimeMs: Long) {
+        if (uptimeMs - lastHorizontalSwipeMs <= SWIPE_ACCUMULATE_WINDOW_MS) {
+            pendingSwipeDelta += deltaPage
+        } else {
+            pendingSwipeDelta = deltaPage
+        }
+        lastHorizontalSwipeMs = uptimeMs
+    }
+
+    override fun onActivated(
+        side: EdgePullDownStateMachine.Side,
+        downX: Float,
+        downY: Float,
+        x: Float,
+        y: Float,
+    ): Boolean {
         val snapshot = repository.getSnapshot()
         if (snapshot.pages.isEmpty()) {
             module.log(Log.WARN, TAG, "icon_pulldown: skipped, launcher snapshot empty")
@@ -57,7 +103,7 @@ internal class IconPullDownOverlayManager(
             module.log(
                 Log.WARN,
                 TAG,
-                "icon_pulldown: system_server HomeBridge unavailable (please reboot device once to activate updated system_server hook)",
+                "icon_pulldown: system_server HomeBridge unavailable (reboot required after system_server update)",
             )
             return false
         }
@@ -67,27 +113,60 @@ internal class IconPullDownOverlayManager(
         }
 
         val dm = context.resources.displayMetrics
+        val screenW = dm.widthPixels.toFloat()
+        val screenH = dm.heightPixels.toFloat()
+        val density = dm.density
         val includeDock = readBooleanPref(HyperDuskKeys.PREF_ICON_PULLDOWN_INCLUDE_DOCK, false)
         val showBubble = readBooleanPref(HyperDuskKeys.PREF_ICON_PULLDOWN_LABEL_BUBBLE, true)
+
+        val nowMs = SystemClock.uptimeMillis()
+        var effectivePageIndex = liveScene.pageIndex
+        var useLiveWorkspaceNodes = true
+
+        if (liveScene.mode == HomeBridgeContract.SCENE_WORKSPACE) {
+            // 检测切屏后 SemanticsPauseManager 延迟导致的旧页残留
+            val recentSwipe = (nowMs - lastHorizontalSwipeMs) <= STALE_PAGE_WINDOW_MS && pendingSwipeDelta != 0
+            if (recentSwipe && lastConfirmedPageIndex >= 0 && liveScene.pageIndex == lastConfirmedPageIndex) {
+                val predicted = (lastConfirmedPageIndex + pendingSwipeDelta)
+                    .coerceIn(0, (snapshot.pages.size - 1).coerceAtLeast(0))
+                if (predicted != liveScene.pageIndex) {
+                    effectivePageIndex = predicted
+                    useLiveWorkspaceNodes = false
+                    module.log(
+                        Log.INFO,
+                        TAG,
+                        "icon_pulldown: corrected stale semantics page ${liveScene.pageIndex + 1} -> ${predicted + 1} " +
+                            "(swipeDelta=$pendingSwipeDelta, dt=${nowMs - lastHorizontalSwipeMs}ms)",
+                    )
+                }
+            } else {
+                // 正常新鲜场景，顺手学习真实 1px 桌面网格几何
+                updateLearnedGridFromLiveScene(liveScene, snapshot.pages.getOrNull(liveScene.pageIndex))
+            }
+            lastConfirmedPageIndex = effectivePageIndex
+            pendingSwipeDelta = 0
+        }
 
         val stagePlan = when (liveScene.mode) {
             HomeBridgeContract.SCENE_OPEN_FOLDER -> buildOpenFolderPlan(
                 side = side,
                 liveScene = liveScene,
                 snapshot = snapshot,
-                screenW = dm.widthPixels.toFloat(),
-                screenH = dm.heightPixels.toFloat(),
-                density = dm.density,
+                screenW = screenW,
+                screenH = screenH,
+                density = density,
                 showBubble = showBubble,
             )
 
             HomeBridgeContract.SCENE_WORKSPACE -> buildWorkspacePlan(
                 side = side,
                 liveScene = liveScene,
+                pageIndex = effectivePageIndex,
+                useLiveNodes = useLiveWorkspaceNodes,
                 snapshot = snapshot,
-                screenW = dm.widthPixels.toFloat(),
-                screenH = dm.heightPixels.toFloat(),
-                density = dm.density,
+                screenW = screenW,
+                screenH = screenH,
+                density = density,
                 includeDock = includeDock,
                 showBubble = showBubble,
             )
@@ -109,51 +188,119 @@ internal class IconPullDownOverlayManager(
             return false
         }
 
+        activeSide = side
+        gestureDownY = downY
+        peakUpY = y
+        pullbackAnchorY = y
+        inPullback = false
+        activeClusterBounds = RectF(stagePlan.clusterBounds)
+
         module.log(
             Log.INFO,
             TAG,
-            "icon_pulldown: stage show (mode=${liveScene.mode}, page=${liveScene.pageIndex + 1}/${liveScene.totalPages}, " +
-                "sprites=${stagePlan.sprites.size}, folder='${liveScene.openFolderTitle}')",
+            "icon_pulldown: stage show (mode=${liveScene.mode}, page=${effectivePageIndex + 1}/${snapshot.pages.size}, " +
+                "sprites=${stagePlan.sprites.size}, liveCoords=$useLiveWorkspaceNodes, folder='${liveScene.openFolderTitle}')",
         )
 
         view.startConvergence(stagePlan) {
             if (attached) {
-                launcherHidden = homeBridge.setLauncherAlpha(0f)
+                startHeartbeat()
             }
         }
         view.updatePointer(x, y)
         return true
     }
 
-    override fun onMove(x: Float, y: Float) {
+    override fun onMove(x: Float, y: Float, vx: Float, vy: Float) {
         if (!attached) return
-        stageView?.updatePointer(x, y)
+        val view = stageView ?: return
+        val dm = context.resources.displayMetrics
+        val screenW = dm.widthPixels.toFloat()
+        val density = dm.density
+
+        val edgeStripPx = PULLBACK_EDGE_STRIP_DP * density
+        val nearTriggerEdge = if (activeSide == EdgePullDownStateMachine.Side.RIGHT) {
+            x >= screenW - edgeStripPx
+        } else {
+            x <= edgeStripPx
+        }
+        val belowCluster = y > activeClusterBounds.bottom + 10f * density
+
+        if (nearTriggerEdge && !inPullback && y < peakUpY) {
+            peakUpY = y
+        }
+
+        if (!inPullback) {
+            val triggerPullbackOnEdge = nearTriggerEdge && (y - peakUpY) >= PULLBACK_START_SLOP_DP * density && vy > 90f
+            val triggerPullbackBelow = belowCluster && vy > 160f && view.currentHoveredTarget() == null
+            if (triggerPullbackOnEdge || triggerPullbackBelow) {
+                inPullback = true
+                pullbackAnchorY = if (triggerPullbackOnEdge) {
+                    (peakUpY + PULLBACK_START_SLOP_DP * density).coerceAtMost(y)
+                } else {
+                    y
+                }
+            }
+        } else {
+            // 中途改主意：滑回聚拢图标区或明确重新向上拉，无缝打断回退弹回聚拢态
+            val insideCluster = activeClusterBounds.contains(x, y) && !nearTriggerEdge
+            val pulledBackUp = y <= pullbackAnchorY - 8f * density || (vy < -320f && !belowCluster)
+            if (insideCluster || pulledBackUp) {
+                inPullback = false
+                peakUpY = min(peakUpY, y)
+                view.resumeConvergence()
+                view.updatePointer(x, y)
+                return
+            }
+        }
+
+        if (inPullback) {
+            val span = (gestureDownY - pullbackAnchorY).coerceAtLeast(PULLBACK_MIN_SPAN_DP * density)
+            val progress = (1f - (y - pullbackAnchorY) / span).coerceIn(0f, 1f)
+            val velocityHint = -(vy / span)
+            view.setDirectPullbackProgress(progress, velocityHint)
+            return
+        }
+
+        view.updatePointer(x, y)
     }
 
-    override fun onCommit(x: Float, y: Float) {
+    override fun onCommit(x: Float, y: Float, vx: Float, vy: Float) {
         if (!attached) {
-            restoreLauncherAlphaIfNeeded()
+            restoreLauncherAlphaImmediate()
             return
         }
         val view = stageView ?: run {
-            restoreLauncherAlphaIfNeeded()
+            restoreLauncherAlphaImmediate()
             detachWindow()
             return
         }
+        val density = context.resources.displayMetrics.density
+
+        // 1. 若正在跟手回退中松手（或明显下甩且未选中任何目标），按手指实际释放速度弹簧放回桌面
+        if (inPullback || view.isInDirectPullback()) {
+            inPullback = false
+            val span = (gestureDownY - pullbackAnchorY).coerceAtLeast(PULLBACK_MIN_SPAN_DP * density)
+            val releaseVel = if (vy > 40f) -(vy / span) else -2.2f
+            view.releaseToReturn(releaseVel) {
+                restoreLauncherAlphaImmediate()
+                detachWindow()
+            }
+            return
+        }
+
         val target = view.updatePointer(x, y) ?: view.currentHoveredTarget()
         when (target) {
             is IconPullDownStageView.StageTarget.AppTarget -> {
                 launchAppSafe(target.app)
-                // 应用启动动画接管前短淡出舞台，并确保恢复桌面透明度
                 view.animateQuickFadeOut {
-                    restoreLauncherAlphaIfNeeded()
+                    restoreLauncherAlphaImmediate()
                     detachWindow()
                 }
             }
 
             is IconPullDownStageView.StageTarget.NativeFolderTarget -> {
-                // 方案 A：立即恢复原生桌面并派发原生节点点击，展开真正的 HyperOS 文件夹
-                restoreLauncherAlphaIfNeeded()
+                restoreLauncherAlphaImmediate()
                 detachWindow()
                 val nodeId = target.nodeId
                 mainHandler.post {
@@ -167,8 +314,13 @@ internal class IconPullDownOverlayManager(
             }
 
             null -> {
-                view.animateReturnToDesktop {
-                    restoreLauncherAlphaIfNeeded()
+                val releaseVel = if (vy > 180f) {
+                    -(vy / (PULLBACK_MIN_SPAN_DP * density))
+                } else {
+                    -1.4f
+                }
+                view.releaseToReturn(releaseVel) {
+                    restoreLauncherAlphaImmediate()
                     detachWindow()
                 }
             }
@@ -176,18 +328,19 @@ internal class IconPullDownOverlayManager(
     }
 
     override fun onCancel(reason: String) {
+        inPullback = false
         if (!attached) {
-            restoreLauncherAlphaIfNeeded()
+            restoreLauncherAlphaImmediate()
             return
         }
         val view = stageView
         if (view != null) {
-            view.animateReturnToDesktop {
-                restoreLauncherAlphaIfNeeded()
+            view.releaseToReturn(-1.8f) {
+                restoreLauncherAlphaImmediate()
                 detachWindow()
             }
         } else {
-            restoreLauncherAlphaIfNeeded()
+            restoreLauncherAlphaImmediate()
             detachWindow()
         }
     }
@@ -197,6 +350,8 @@ internal class IconPullDownOverlayManager(
     private fun buildWorkspacePlan(
         side: EdgePullDownStateMachine.Side,
         liveScene: SystemServerHomeBridge.LiveScene,
+        pageIndex: Int,
+        useLiveNodes: Boolean,
         snapshot: LauncherSnapshot,
         screenW: Float,
         screenH: Float,
@@ -204,24 +359,30 @@ internal class IconPullDownOverlayManager(
         includeDock: Boolean,
         showBubble: Boolean,
     ): IconPullDownStageView.StagePlan? {
-        val page = snapshot.pages.getOrNull(liveScene.pageIndex) ?: snapshot.pages.firstOrNull() ?: return null
+        val page = snapshot.pages.getOrNull(pageIndex) ?: snapshot.pages.firstOrNull() ?: return null
         if (page.slots.isEmpty()) return null
 
-        // 1. 建立当前屏活节点索引（消费式匹配，防止同名条目冲突）
-        val liveApps = liveScene.nodes
-            .filter { it.kind == HomeBridgeContract.NODE_APP }
-            .toMutableList()
-        val liveFolders = liveScene.nodes
-            .filter { it.kind == HomeBridgeContract.NODE_SMALL_FOLDER || it.kind == HomeBridgeContract.NODE_BIG_FOLDER }
-            .toMutableList()
-        val liveBigChildren = liveScene.nodes
-            .filter { it.kind == HomeBridgeContract.NODE_BIG_FOLDER_CHILD }
-            .toMutableList()
+        val liveApps = if (useLiveNodes) {
+            liveScene.nodes.filter { it.kind == HomeBridgeContract.NODE_APP }.toMutableList()
+        } else {
+            mutableListOf()
+        }
+        val liveFolders = if (useLiveNodes) {
+            liveScene.nodes.filter {
+                it.kind == HomeBridgeContract.NODE_SMALL_FOLDER || it.kind == HomeBridgeContract.NODE_BIG_FOLDER
+            }.toMutableList()
+        } else {
+            mutableListOf()
+        }
+        val liveBigChildren = if (useLiveNodes) {
+            liveScene.nodes.filter { it.kind == HomeBridgeContract.NODE_BIG_FOLDER_CHILD }.toMutableList()
+        } else {
+            mutableListOf()
+        }
         val liveDock = liveScene.nodes
             .filter { it.kind == HomeBridgeContract.NODE_DOCK_APP || it.kind == HomeBridgeContract.NODE_DOCK_FOLDER }
             .toMutableList()
 
-        // 2. 压缩主屏有效行号（剔除上方纯小组件造成的整行空白，图标紧密聚拢到拇指区）
         val occupiedRows = sortedSetOf<Int>()
         for (slot in page.slots) {
             for (dy in 0 until slot.spanY) {
@@ -247,24 +408,25 @@ internal class IconPullDownOverlayManager(
         val sprites = ArrayList<IconPullDownStageView.StageSprite>(48)
         val backdrops = ArrayList<IconPullDownStageView.BigFolderBackdrop>(6)
 
-        // 估算标准桌面格子（仅作个别未出现在语义树中的极少数条目兜底）
-        val fallbackGridLeft = screenW * 0.036f
-        val fallbackGridTop = screenH * 0.066f
-        val fallbackCellW = (screenW - fallbackGridLeft * 2f) / totalCols
-        val fallbackCellH = (screenH * 0.76f) / page.rows.coerceAtLeast(6)
+        val grid = learnedGrid ?: LearnedDesktopGrid(
+            gridLeft = screenW * 0.036f,
+            gridTop = screenH * 0.066f,
+            cellW = (screenW - screenW * 0.072f) / totalCols,
+            cellH = (screenH * 0.76f) / page.rows.coerceAtLeast(7),
+        )
 
         fun fallbackCellRect(cellX: Int, cellY: Int, spanX: Int = 1, spanY: Int = 1): Rect {
-            val l = (fallbackGridLeft + cellX * fallbackCellW).toInt()
-            val t = (fallbackGridTop + cellY * fallbackCellH).toInt()
-            val r = (l + spanX * fallbackCellW).toInt()
-            val b = (t + spanY * fallbackCellH).toInt()
+            val l = (grid.gridLeft + cellX * grid.cellW).toInt()
+            val t = (grid.gridTop + cellY * grid.cellH).toInt()
+            val r = (l + spanX * grid.cellW).toInt()
+            val b = (t + spanY * grid.cellH).toInt()
             return Rect(l, t, r, b)
         }
 
         fun rowDelayFor(compactRow: Int): Float {
             if (totalRows <= 1) return 0f
             val distFromBottom = (totalRows - 1 - compactRow).coerceAtLeast(0)
-            return (distFromBottom.toFloat() / (totalRows - 1).toFloat()) * 0.14f
+            return (distFromBottom.toFloat() / (totalRows - 1).toFloat()) * 0.08f
         }
 
         fun targetRectFor(col: Int, compactRow: Int): RectF {
@@ -288,7 +450,7 @@ internal class IconPullDownOverlayManager(
                             target = IconPullDownStageView.StageTarget.AppTarget(slot.app),
                             startRect = startRect,
                             targetRect = targetRect,
-                            bitmap = repository.getCachedIcon(slot.app),
+                            icon = repository.getOrLoadIcon(slot.app),
                             rowDelay = delay,
                         ),
                     )
@@ -299,7 +461,8 @@ internal class IconPullDownOverlayManager(
                     val live = consumeBestNode(liveFolders, slot.title, expectedRect)
                     val startRect = IconPullDownStageView.iconGraphicRectFromCell(live?.bounds ?: expectedRect)
                     val targetRect = targetRectFor(slot.cellX, compactRow)
-                    val previews = slot.children.take(4).mapNotNull { repository.getCachedIcon(it) }
+                    // HyperOS 4 1×1 小文件夹：3×3 最多 9 个真实主题子图标
+                    val previews = slot.children.take(9).mapNotNull { repository.getOrLoadIcon(it) }
                     sprites.add(
                         IconPullDownStageView.StageSprite(
                             target = IconPullDownStageView.StageTarget.NativeFolderTarget(
@@ -309,8 +472,8 @@ internal class IconPullDownOverlayManager(
                             ),
                             startRect = startRect,
                             targetRect = targetRect,
-                            bitmap = null,
-                            previewBitmaps = previews,
+                            icon = null,
+                            previewIcons = previews,
                             isSmallFolder = true,
                             rowDelay = delay,
                         ),
@@ -330,7 +493,7 @@ internal class IconPullDownOverlayManager(
                     val targetBackdrop = RectF(tLeft, tTop, tLeft + tWidth, tTop + tHeight)
                     backdrops.add(IconPullDownStageView.BigFolderBackdrop(startBackdrop, targetBackdrop, delay))
 
-                    val innerPad = 5f * density
+                    val innerPad = 5.5f * density
                     val innerW = (targetBackdrop.width() - innerPad * 2f).coerceAtLeast(16f)
                     val innerH = (targetBackdrop.height() - innerPad * 2f).coerceAtLeast(16f)
                     val subCellW = innerW / slot.innerCols
@@ -376,7 +539,7 @@ internal class IconPullDownOverlayManager(
                                 target = IconPullDownStageView.StageTarget.AppTarget(app),
                                 startRect = startChildRect,
                                 targetRect = targetChildRect,
-                                bitmap = repository.getCachedIcon(app),
+                                icon = repository.getOrLoadIcon(app),
                                 rowDelay = delay,
                             ),
                         )
@@ -402,6 +565,11 @@ internal class IconPullDownOverlayManager(
                             tcx + subIconSize / 2f,
                             tcy + subIconSize / 2f,
                         )
+                        // HyperOS 4 大文件夹超限末格：2×2 渲染第 9~12（或 3~6）个真实子应用缩略图标
+                        val overflowPreviews = slot.children
+                            .drop(slot.capacity - 1)
+                            .take(4)
+                            .mapNotNull { repository.getOrLoadIcon(it) }
                         sprites.add(
                             IconPullDownStageView.StageSprite(
                                 target = IconPullDownStageView.StageTarget.NativeFolderTarget(
@@ -411,7 +579,8 @@ internal class IconPullDownOverlayManager(
                                 ),
                                 startRect = startOverflowRect,
                                 targetRect = targetOverflowRect,
-                                bitmap = null,
+                                icon = null,
+                                previewIcons = overflowPreviews,
                                 isOverflowBadge = true,
                                 rowDelay = delay,
                             ),
@@ -421,7 +590,6 @@ internal class IconPullDownOverlayManager(
             }
         }
 
-        // 可选底部 Dock 栏（默认关闭，开启时作为聚拢阵最底行参与飞落）
         if (dockExtraRow == 1) {
             val dockRow = totalRows - 1
             val dockApps = snapshot.dockApps.take(totalCols)
@@ -432,7 +600,7 @@ internal class IconPullDownOverlayManager(
                     (idx * dockStepX).toInt(),
                     dockY,
                     ((idx + 1) * dockStepX).toInt(),
-                    (dockY + fallbackCellH).toInt(),
+                    (dockY + grid.cellH).toInt(),
                 )
                 val live = consumeBestNode(liveDock, app.title, expected)
                 val startRect = IconPullDownStageView.iconGraphicRectFromCell(live?.bounds ?: expected)
@@ -442,7 +610,7 @@ internal class IconPullDownOverlayManager(
                         target = IconPullDownStageView.StageTarget.AppTarget(app),
                         startRect = startRect,
                         targetRect = targetRect,
-                        bitmap = repository.getCachedIcon(app),
+                        icon = repository.getOrLoadIcon(app),
                         rowDelay = 0f,
                     ),
                 )
@@ -514,13 +682,13 @@ internal class IconPullDownOverlayManager(
             val t = metrics.bounds.top + row * metrics.cellStep
             val targetRect = RectF(l, t, l + metrics.iconSize, t + metrics.iconSize)
             val distFromBottom = (rows - 1 - row).coerceAtLeast(0)
-            val delay = if (rows <= 1) 0f else (distFromBottom.toFloat() / (rows - 1).toFloat()) * 0.12f
+            val delay = if (rows <= 1) 0f else (distFromBottom.toFloat() / (rows - 1).toFloat()) * 0.08f
             sprites.add(
                 IconPullDownStageView.StageSprite(
                     target = IconPullDownStageView.StageTarget.AppTarget(app),
                     startRect = startRect,
                     targetRect = targetRect,
-                    bitmap = repository.getCachedIcon(app),
+                    icon = repository.getOrLoadIcon(app),
                     rowDelay = delay,
                 ),
             )
@@ -535,6 +703,50 @@ internal class IconPullDownOverlayManager(
             hitCellStep = metrics.cellStep,
             showLabelBubble = showBubble,
         )
+    }
+
+    /** 从新鲜语义树中自动学习本机 1px 精确桌面网格参数，供切屏瞬间纠偏回退使用。 */
+    private fun updateLearnedGridFromLiveScene(
+        liveScene: SystemServerHomeBridge.LiveScene,
+        page: LauncherScreenPage?,
+    ) {
+        if (page == null) return
+        val liveApps = liveScene.nodes.filter { it.kind == HomeBridgeContract.NODE_APP }
+        if (liveApps.size < 2) return
+        val matched = ArrayList<Pair<LauncherSlot.AppSlot, Rect>>()
+        for (slot in page.slots) {
+            if (slot !is LauncherSlot.AppSlot) continue
+            val node = liveApps.firstOrNull { it.label.equals(slot.app.title, ignoreCase = true) } ?: continue
+            matched.add(slot to node.bounds)
+        }
+        if (matched.size < 2) return
+
+        var cellW = matched.first().second.width().toFloat()
+        var cellH = matched.first().second.height().toFloat()
+        var gridLeft = matched.first().second.left - matched.first().first.cellX * cellW
+        var gridTop = matched.first().second.top - matched.first().first.cellY * cellH
+
+        for (i in 0 until matched.size) {
+            for (j in i + 1 until matched.size) {
+                val dx = matched[j].first.cellX - matched[i].first.cellX
+                if (dx != 0) {
+                    val stepX = (matched[j].second.left - matched[i].second.left).toFloat() / dx
+                    if (stepX > 120f) {
+                        cellW = stepX
+                        gridLeft = matched[i].second.left - matched[i].first.cellX * cellW
+                    }
+                }
+                val dy = matched[j].first.cellY - matched[i].first.cellY
+                if (dy != 0) {
+                    val stepY = (matched[j].second.top - matched[i].second.top).toFloat() / dy
+                    if (stepY > 120f) {
+                        cellH = stepY
+                        gridTop = matched[i].second.top - matched[i].first.cellY * cellH
+                    }
+                }
+            }
+        }
+        learnedGrid = LearnedDesktopGrid(gridLeft, gridTop, cellW, cellH)
     }
 
     private fun consumeBestNode(
@@ -557,7 +769,6 @@ internal class IconPullDownOverlayManager(
             }
             return pool.removeAt(bestIdx)
         }
-        // 若名称因系统本地化不同未命中，则按几何中心近邻匹配
         var bestIdx = -1
         var bestDist = Int.MAX_VALUE
         for (i in pool.indices) {
@@ -589,7 +800,7 @@ internal class IconPullDownOverlayManager(
         return null
     }
 
-    // ==================== 窗口与图层生命周期 ====================
+    // ==================== 窗口、跨图层透明度融合与心跳保活 ====================
 
     private fun ensureView(): IconPullDownStageView {
         stageView?.let { return it }
@@ -599,10 +810,50 @@ internal class IconPullDownOverlayManager(
                 override fun onHoverTargetChanged(target: IconPullDownStageView.StageTarget?) {
                     if (target != null) performTickHaptic()
                 }
+
+                override fun onLauncherAlphaRequested(alpha: Float) {
+                    applyLauncherAlphaThrottled(alpha)
+                }
             },
         )
         stageView = view
         return view
+    }
+
+    private fun applyLauncherAlphaThrottled(rawAlpha: Float) {
+        if (!attached) return
+        val alpha = when {
+            rawAlpha <= 0.01f -> 0f
+            rawAlpha >= 0.99f -> 1f
+            else -> rawAlpha
+        }
+        val isEndpoint = alpha == 0f || alpha == 1f
+        if (!isEndpoint && abs(alpha - lastAppliedLauncherAlpha) < ALPHA_THROTTLE_STEP) return
+        if (isEndpoint && alpha == lastAppliedLauncherAlpha) return
+        lastAppliedLauncherAlpha = alpha
+        homeBridge.setLauncherAlpha(alpha)
+        if (alpha < 0.999f) {
+            startHeartbeat()
+        } else {
+            stopHeartbeat()
+        }
+    }
+
+    private fun restoreLauncherAlphaImmediate() {
+        stopHeartbeat()
+        if (lastAppliedLauncherAlpha < 0.999f) {
+            lastAppliedLauncherAlpha = 1f
+            homeBridge.setLauncherAlpha(1f)
+        }
+    }
+
+    private fun startHeartbeat() {
+        mainHandler.removeCallbacks(heartbeatRunnable)
+        mainHandler.postDelayed(heartbeatRunnable, HEARTBEAT_INTERVAL_MS)
+    }
+
+    private fun stopHeartbeat() {
+        mainHandler.removeCallbacks(heartbeatRunnable)
     }
 
     private fun attachWindow(view: IconPullDownStageView): Boolean {
@@ -624,6 +875,7 @@ internal class IconPullDownOverlayManager(
     }
 
     private fun detachWindow() {
+        stopHeartbeat()
         val wm = windowManager ?: return
         val view = stageView ?: return
         if (!attached) return
@@ -633,13 +885,7 @@ internal class IconPullDownOverlayManager(
             // ignore
         } finally {
             attached = false
-        }
-    }
-
-    private fun restoreLauncherAlphaIfNeeded() {
-        if (launcherHidden) {
-            launcherHidden = false
-            homeBridge.setLauncherAlpha(1f)
+            inPullback = false
         }
     }
 
@@ -706,5 +952,14 @@ internal class IconPullDownOverlayManager(
     private companion object {
         const val TAG = HyperDuskKeys.TAG
         const val WINDOW_TITLE = "HyperDuskIconPullDownStage"
+
+        const val SWIPE_ACCUMULATE_WINDOW_MS = 450L
+        const val STALE_PAGE_WINDOW_MS = 650L
+        const val HEARTBEAT_INTERVAL_MS = 4_000L
+        const val ALPHA_THROTTLE_STEP = 0.05f
+
+        const val PULLBACK_EDGE_STRIP_DP = 72f
+        const val PULLBACK_START_SLOP_DP = 24f
+        const val PULLBACK_MIN_SPAN_DP = 115f
     }
 }
