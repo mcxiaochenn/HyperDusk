@@ -16,6 +16,7 @@ import com.mcxiaochen.hyperdusk.utils.ScopeRestartDialog;
 /** 系统桌面 · 图标下沉手势功能页。 */
 public class IconPullDownFeatureFragment extends BaseFeatureFragment {
 
+    private static final String KEY_RESTART_SYSTEMUI = "pref_restart_systemui";
     private static final String KEY_RESTART_HOME = "pref_restart_home";
 
     @Override
@@ -31,6 +32,10 @@ public class IconPullDownFeatureFragment extends BaseFeatureFragment {
     @Override
     public void initPrefs() {
         super.initPrefs();
+        Preference restartSystemUi = findPreference(KEY_RESTART_SYSTEMUI);
+        if (restartSystemUi != null) {
+            restartSystemUi.setOnPreferenceClickListener(this);
+        }
         Preference restartHome = findPreference(KEY_RESTART_HOME);
         if (restartHome != null) {
             restartHome.setOnPreferenceClickListener(this);
@@ -48,6 +53,10 @@ public class IconPullDownFeatureFragment extends BaseFeatureFragment {
 
     @Override
     public boolean onPreferenceClick(Preference preference) {
+        if (KEY_RESTART_SYSTEMUI.equals(preference.getKey())) {
+            ScopeRestartDialog.showSingleScopeConfirm(requireContext(), HyperDuskKeys.PKG_SYSTEMUI);
+            return true;
+        }
         if (KEY_RESTART_HOME.equals(preference.getKey())) {
             ScopeRestartDialog.showSingleScopeConfirm(requireContext(), HyperDuskKeys.PKG_HOME);
             return true;
@@ -67,8 +76,8 @@ public class IconPullDownFeatureFragment extends BaseFeatureFragment {
         bindStatusCard(
             "功能状态",
             stateText,
-            "状态跟踪",
-            "壁纸同步 + 探针 v2"
+            "手势拦截",
+            "SystemUI 输入监听就绪"
         );
     }
 }

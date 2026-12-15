@@ -40,6 +40,11 @@
 
     <PreferenceCategory android:title="操作">
         <Preference
+            android:key="pref_restart_systemui"
+            android:summary="重启系统界面以热生效边缘手势拦截与浮层（无需重启手机）"
+            android:title="重启系统界面" />
+
+        <Preference
             android:key="pref_restart_home"
             android:summary="强制停止并重启系统桌面以加载最新作用域配置"
             android:title="重启系统桌面" />
@@ -47,6 +52,6 @@
 
     <com.mcxiaochen.hyperdusk.prefs.NotePreference
         android:key="pref_feature_notes"
-        android:summary="• 作用域要求：需在框架中勾选「系统框架」「系统界面」与「系统桌面」。&#10;• 研发进度：当前为 Phase 1 工程底座与配置框架，手势交互与 Native 状态同步将在后续阶段接入。"
+        android:summary="• 作用域要求：需在框架中勾选「系统框架」「系统界面」与「系统桌面」。&#10;• 触发方式：桌面竖屏状态下，从屏幕左右中下部边缘（高度 35%～90%）紧贴边缘向上滑动即可触发。"
         android:title="生效说明" />
 </PreferenceScreen>

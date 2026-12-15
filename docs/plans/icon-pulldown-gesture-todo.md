@@ -68,12 +68,12 @@
 
 ---
 
-## Phase 3：`system_server` / `SystemUI` 边缘手势拦截与防冲突
+## Phase 3：`SystemUI` 边缘手势拦截与防冲突（核心落地）
 
-- [ ] 在 `system_server`（`PointerEventDispatcher0` / `InputManagerService`）或 `com.android.systemui` 顶层窗口建立边缘手势监听器，确保优先级压过 `com.miui.home` 的 `GestureStubLeft` / `GestureStubRight`（宽 68px，`y∈[300,2562]`）。
-- [ ] 结合当前聚焦窗口（`com.miui.home/com.miui.home.launcher.Launcher`）与 Phase 2 上报的 `launcherStateMode`，在编辑态、负一屏、搜索页、抽屉页、横屏、多指触控、过渡动画期间直接放行。
-- [ ] 实现左右中下部边缘贴边上滑状态机（`IDLE -> TRACKING -> ACTIVE -> COMMIT/CANCEL`）：仅当满足垂直上滑主分量（`-dy > threshold` 且 `-dy > k * |dx|`）时接管触摸流，避免与横向侧滑返回、左右翻页、下拉通知栏冲突。
-- [ ] 完成全面屏手势下的真机防抢占调优，确定默认安全触发带参数。
+- [x] 在 `com.android.systemui` 侧通过内置 `InputMonitorCompat`（`InputManagerGlobal.monitorGestureInput` + `Choreographer` `InputEventReceiver`）建立全局边缘手势监听，激活时调用 `pilferPointers()` 压过 `com.miui.home` 的 `GestureStubLeft` / `GestureStubRight`（宽 68px）。
+- [x] 落地 `SystemUiHomeGuard`（仅在 `ACTION_DOWN` 命中边缘热区时低频校验：总/子开关开启 + 未锁屏 + 竖屏 + 前台顶层为 `com.miui.home/com.miui.home.launcher.Launcher`）。
+- [x] 落地 `EdgePullDownStateMachine`（`IDLE -> TRACKING -> ACTIVE -> COMMIT/CANCEL`，边距 24dp、高度 35%–90%、上滑阈值 28dp、角度比 `-dy >= 1.6*|dx|`、多指自动取消）与轻触震动反馈，并预留 `OverlaySink` 接口供 Phase 4 零改造挂载浮层。
+- [ ] 真机全面屏手势实测微调触发边距/角度阈值（安装 Phase 3 CI 包后按实测手感调优）。
 
 ---
 

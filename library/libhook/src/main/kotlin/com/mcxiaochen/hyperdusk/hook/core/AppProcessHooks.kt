@@ -4,6 +4,7 @@ import android.util.Log
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
 import com.mcxiaochen.hyperdusk.hook.home.HomeHooks
 import com.mcxiaochen.hyperdusk.hook.securitycore.SecurityCoreHooks
+import com.mcxiaochen.hyperdusk.hook.systemui.SystemUiHooks
 import com.mcxiaochen.hyperdusk.hook.thememanager.ThemeManagerHooks
 import io.github.libxposed.api.XposedModule
 import java.util.concurrent.atomic.AtomicBoolean
@@ -24,7 +25,7 @@ internal object AppProcessHooks {
     }
 
     fun installSystemUi(module: XposedModule, classLoader: ClassLoader) {
-        installInjectionSmokeHook(module, classLoader, "systemui")
+        SystemUiHooks.install(module, classLoader)
     }
 
     fun installSecurityCore(module: XposedModule, classLoader: ClassLoader) {
