@@ -26,11 +26,7 @@ import com.mcxiaochen.hyperdusk.hook.core.hookConstructor
 import com.mcxiaochen.hyperdusk.hook.core.hookMethod
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
-import java.lang.reflect.Proxy
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Consumer
 
 /**
@@ -39,9 +35,9 @@ import java.util.function.Consumer
  * 能力与安全边界：
  *  1. 复用 `WindowManagerService#onTransact` 私有事务码 [HomeBridgeContract.TRANSACTION_BRIDGE]，
  *     严格限制仅允许 `com.android.systemui` 或 `Process.SYSTEM_UID` 调用；
- *  2. 通过 `AccessibilityWindowManager` 直接访问 `com.miui.home` 窗口的
- *     `IAccessibilityInteractionConnection`（~4ms 同步读取），实时获取当前页码、
- *     原生文件夹展开态及每个可见图标的 1px 屏幕坐标，零手动切页；
+ *  2. 复用 `AccessibilityManagerService` 内置的官方 `InteractionBridge` + `AccessibilityInteractionClient`
+ *     （启用节点缓存后单次 ~4ms IPC 预取整棵语义树），实时读取 `com.miui.home` 当前页码、
+ *     原生文件夹展开态及每个可见图标的 1px 屏幕坐标，零手写回调、零手动切页；
  *  3. 通过 `SurfaceControl.Transaction` 仅调整 `com.miui.home` 窗口透明度而保留底层实时壁纸，
  *     并内置三重强制恢复兜底：`IBinder.DeathRecipient` + 12s 看门狗 + 窗口失焦/重排保护。
  */
@@ -52,8 +48,7 @@ internal object HomeBridgeService {
     private const val CLASS_WMS = "com.android.server.wm.WindowManagerService"
     private const val CLASS_WINDOW_STATE = "com.android.server.wm.WindowState"
     private const val CLASS_AMS = "com.android.server.accessibility.AccessibilityManagerService"
-    private const val CLASS_A11Y_CALLBACK = "android.view.accessibility.IAccessibilityInteractionConnectionCallback"
-    private const val CALLBACK_DESCRIPTOR = "android.view.accessibility.IAccessibilityInteractionConnectionCallback"
+    private const val CLASS_AIC = "android.view.accessibility.AccessibilityInteractionClient"
 
     private const val RES_WORKSPACE = "com.miui.home:id/workspace"
     private const val RES_SCREEN_CONTENT = "com.miui.home:id/screen_content"
@@ -64,13 +59,12 @@ internal object HomeBridgeService {
     private const val RES_WIDGET_CONTAINER = "com.miui.home:id/widget_container"
 
     private const val STATE_FLAG_ACCESSIBILITY_ENABLED = 0x1
-    private const val FLAG_PREFETCH_DESCENDANTS_BREADTH_FIRST = 4
-    private const val FLAG_PREFETCH_UNINTERRUPTIBLE = 32
+    private const val FLAG_PREFETCH_DESCENDANTS_HYBRID = 16
+    private const val ACTIVE_WINDOW_ID = Int.MAX_VALUE
+    private const val MAX_TRAVERSE_NODES = 256
     private const val SAFETY_RESTORE_TIMEOUT_MS = 12_000L
 
     private val PAGE_DESC_REGEX = Regex("""(\d+)\D+(\d+)""")
-
-    private val interactionIdSeq = AtomicInteger(10_000)
 
     @Volatile
     private var wmsInstance: Any? = null
@@ -89,6 +83,9 @@ internal object HomeBridgeService {
 
     @Volatile
     private var cachedHomeUid: Int = -1
+
+    @Volatile
+    private var bridgeCacheInitialized = false
 
     // ---- SurfaceControl 隐身状态与三重安全兜底 ----
 
@@ -129,13 +126,34 @@ internal object HomeBridgeService {
     private var wsIsVisible: Method? = null
 
     @Volatile
-    private var a11yCallbackClass: Class<*>? = null
+    private var amsGetInteractionBridge: Method? = null
+
+    @Volatile
+    private var aicClass: Class<*>? = null
+
+    @Volatile
+    private var aicGetInstance: Method? = null
+
+    @Volatile
+    private var aicGetCache: Method? = null
+
+    @Volatile
+    private var aicGetConnection: Method? = null
+
+    @Volatile
+    private var aicAddConnection: Method? = null
+
+    @Volatile
+    private var aicClearCache: Method? = null
+
+    @Volatile
+    private var aicFindById: Method? = null
+
+    @Volatile
+    private var aicPerformAction: Method? = null
 
     @Volatile
     private var nodeGetSourceNodeId: Method? = null
-
-    @Volatile
-    private var nodeGetChildId: Method? = null
 
     @Volatile
     private var rootNodeIdValue: Long = Long.MAX_VALUE
@@ -151,12 +169,39 @@ internal object HomeBridgeService {
     }
 
     private fun cacheAccessibilityReflection(classLoader: ClassLoader) {
-        a11yCallbackClass = classLoader.findClassOrNull(CLASS_A11Y_CALLBACK)
+        val aic = classLoader.findClassOrNull(CLASS_AIC)
+        aicClass = aic
+        if (aic != null) {
+            aicGetInstance = aic.findMethodOrNull("getInstance", arrayOf(Context::class.java))
+            aicGetCache = aic.findMethodOrNull("getCache", arrayOf(Int::class.javaPrimitiveType!!))
+            aicGetConnection = aic.findMethodOrNull("getConnection", arrayOf(Int::class.javaPrimitiveType!!))
+            aicAddConnection = aic.declaredMethods.firstOrNull {
+                it.name == "addConnection" && it.parameterTypes.size == 3
+            }?.apply { isAccessible = true }
+            aicClearCache = aic.findMethodOrNull("clearCache", arrayOf(Int::class.javaPrimitiveType!!))
+            aicFindById = aic.findMethodOrNull(
+                "findAccessibilityNodeInfoByAccessibilityId",
+                arrayOf(
+                    Int::class.javaPrimitiveType!!,
+                    Int::class.javaPrimitiveType!!,
+                    Long::class.javaPrimitiveType!!,
+                    Boolean::class.javaPrimitiveType!!,
+                    Int::class.javaPrimitiveType!!,
+                    Bundle::class.java,
+                ),
+            )
+            aicPerformAction = aic.findMethodOrNull(
+                "performAccessibilityAction",
+                arrayOf(
+                    Int::class.javaPrimitiveType!!,
+                    Int::class.javaPrimitiveType!!,
+                    Long::class.javaPrimitiveType!!,
+                    Int::class.javaPrimitiveType!!,
+                    Bundle::class.java,
+                ),
+            )
+        }
         nodeGetSourceNodeId = AccessibilityNodeInfo::class.java.findMethodOrNull("getSourceNodeId")
-        nodeGetChildId = AccessibilityNodeInfo::class.java.findMethodOrNull(
-            "getChildId",
-            arrayOf(Int::class.javaPrimitiveType!!),
-        )
         rootNodeIdValue = try {
             val f = AccessibilityNodeInfo::class.java.findFieldOrNull("ROOT_NODE_ID")
             (f?.get(null) as? Long) ?: Long.MAX_VALUE
@@ -228,8 +273,8 @@ internal object HomeBridgeService {
             module.log(Log.WARN, TAG, "HomeBridgeService: AccessibilityManagerService not found")
             return
         }
+        amsGetInteractionBridge = amsCls.findMethodOrNull("getInteractionBridge")
 
-        // 1) 捕获 AMS 实例与 mA11yWindowManager
         val ctor = try {
             amsCls.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }
         } catch (_: Throwable) {
@@ -247,14 +292,14 @@ internal object HomeBridgeService {
                     module.log(
                         Log.INFO,
                         TAG,
-                        "HomeBridgeService captured AMS (awm=${a11yWindowManager != null})",
+                        "HomeBridgeService captured AMS (awm=${a11yWindowManager != null}, " +
+                            "bridgeMethod=${amsGetInteractionBridge != null}, aicFind=${aicFindById != null})",
                     )
                 }
                 res
             }
         }
 
-        // 2) 当功能开启且调用方为 com.miui.home 时，确保 Flutter 语义树处于可查询态（不注册任何无障碍服务）
         val addClient = amsCls.declaredMethods.firstOrNull {
             it.name == "addClient" && it.parameterTypes.size == 2
         }?.apply { isAccessible = true }
@@ -270,7 +315,6 @@ internal object HomeBridgeService {
                 }
                 val rawResult = chain.proceed()
                 if (rawResult is Long && isIconPullDownEnabled() && isHomeCallerUid(Binder.getCallingUid())) {
-                    // Android IntPair: 高 32 位为 relevantEventTypes，低 32 位为 clientState
                     val low = (rawResult and 0xFFFFFFFFL).toInt()
                     if ((low and STATE_FLAG_ACCESSIBILITY_ENABLED) == 0) {
                         val patchedLow = (low or STATE_FLAG_ACCESSIBILITY_ENABLED).toLong() and 0xFFFFFFFFL
@@ -307,7 +351,7 @@ internal object HomeBridgeService {
                 HomeBridgeContract.OP_PING -> {
                     reply?.writeNoException()
                     reply?.writeInt(HomeBridgeContract.BRIDGE_VERSION)
-                    reply?.writeInt(if (resolveA11yWindowManager() != null) 1 else 0)
+                    reply?.writeInt(if (resolveA11yWindowManager() != null && amsGetInteractionBridge != null) 1 else 0)
                     true
                 }
 
@@ -349,6 +393,12 @@ internal object HomeBridgeService {
 
     // ==================== 1. SurfaceControl 隐身控制 ====================
 
+    fun onLauncherLeftForeground(reason: String) {
+        if (targetHomeAlpha < 0.999f) {
+            restoreHomeAlphaSafe(reason)
+        }
+    }
+
     private fun setHomeSurfaceAlpha(alpha: Float, token: IBinder?): Boolean {
         synchronized(alphaLock) {
             if (alpha >= 0.999f) {
@@ -370,12 +420,6 @@ internal object HomeBridgeService {
             watchdogHandler.postDelayed(safetyRestoreRunnable, SAFETY_RESTORE_TIMEOUT_MS)
 
             return applySurfaceAlphaImmediate(sc, alpha)
-        }
-    }
-
-    fun onLauncherLeftForeground(reason: String) {
-        if (targetHomeAlpha < 0.999f) {
-            restoreHomeAlphaSafe(reason)
         }
     }
 
@@ -414,7 +458,6 @@ internal object HomeBridgeService {
             activeDeathToken = token
             activeDeathRecipient = recipient
         } catch (_: Throwable) {
-            // 调用方已死亡，立即恢复
             restoreHomeAlphaLocked("caller_already_dead")
         }
     }
@@ -463,7 +506,13 @@ internal object HomeBridgeService {
         }
     }
 
-    // ==================== 2. 实时无障碍语义场景查询 ====================
+    // ==================== 2. 官方 InteractionBridge 实时场景查询 ====================
+
+    private data class BridgeSession(
+        val client: Any,
+        val connectionId: Int,
+        val windowId: Int,
+    )
 
     private data class ParsedNode(
         val nodeId: Long,
@@ -481,170 +530,165 @@ internal object HomeBridgeService {
         val nodes: List<ParsedNode>,
     )
 
+    private fun openBridgeSession(): BridgeSession? {
+        val ams = amsInstance ?: return null
+        val getBridge = amsGetInteractionBridge ?: return null
+        val getClient = aicGetInstance ?: return null
+        val ctx = systemContext ?: (ScReflect.fieldValue(ams, "mContext") as? Context)
+            ?: (ScReflect.fieldValue(wmsInstance, "mContext") as? Context)
+            ?: return null
+
+        val bridge = try {
+            getBridge.invoke(ams)
+        } catch (t: Throwable) {
+            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: getInteractionBridge failed", t)
+            return null
+        } ?: return null
+
+        val connectionId = (ScReflect.fieldValue(bridge, "mConnectionId") as? Int) ?: -1
+        if (connectionId == -1) return null
+
+        ensureCacheEnabledForConnection(connectionId)
+
+        val client = try {
+            getClient.invoke(null, ctx)
+        } catch (t: Throwable) {
+            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: AIC.getInstance failed", t)
+            return null
+        } ?: return null
+
+        val ws = findVisibleHomeWindow()
+        val windowId = if (ws != null) resolveHomeWindowId(ws) else -1
+        return BridgeSession(
+            client = client,
+            connectionId = connectionId,
+            windowId = if (windowId != -1) windowId else ACTIVE_WINDOW_ID,
+        )
+    }
+
+    private fun ensureCacheEnabledForConnection(connectionId: Int) {
+        if (bridgeCacheInitialized) return
+        try {
+            val existingCache = aicGetCache?.invoke(null, connectionId)
+            if (existingCache == null) {
+                val serviceConn = aicGetConnection?.invoke(null, connectionId)
+                if (serviceConn != null && aicAddConnection != null) {
+                    aicAddConnection?.invoke(null, connectionId, serviceConn, true)
+                }
+            }
+            bridgeCacheInitialized = true
+        } catch (t: Throwable) {
+            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: enable AIC cache failed", t)
+        }
+    }
+
     private fun queryLiveHomeScene(): ParsedScene {
         val empty = ParsedScene(HomeBridgeContract.SCENE_NOT_READY, 0, 0, "", emptyList())
-        val ws = findVisibleHomeWindow()
-        if (ws == null) {
-            moduleRef?.log(Log.INFO, TAG, "HomeBridgeService: queryLiveHomeScene aborted (home WindowState not visible)")
+        val session = openBridgeSession()
+        if (session == null) {
+            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: openBridgeSession returned null")
             return empty
         }
-        val conn = findHomeAccessibilityConnection(ws)
-        if (conn == null) {
-            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: queryLiveHomeScene aborted (no a11y connection for com.miui.home)")
+        val findById = aicFindById ?: return empty
+
+        try {
+            aicClearCache?.invoke(session.client, session.connectionId)
+        } catch (_: Throwable) {
+            // ignore
+        }
+
+        var root = queryRootNode(findById, session.client, session.connectionId, session.windowId)
+        if (root == null && session.windowId != ACTIVE_WINDOW_ID) {
+            root = queryRootNode(findById, session.client, session.connectionId, ACTIVE_WINDOW_ID)
+        }
+        if (root == null) {
+            moduleRef?.log(
+                Log.WARN,
+                TAG,
+                "HomeBridgeService: AIC root is null (connId=${session.connectionId}, winId=${session.windowId})",
+            )
             return empty
         }
 
-        val allNodes = fetchNodeTree(conn)
-        if (allNodes.isEmpty()) {
-            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: queryLiveHomeScene aborted (fetched 0 nodes, rootId=$rootNodeIdValue)")
+        val rootPkg = root.packageName?.toString().orEmpty()
+        if (rootPkg != HyperDuskKeys.PKG_HOME) {
+            moduleRef?.log(Log.INFO, TAG, "HomeBridgeService: root pkg='$rootPkg' != com.miui.home, skipping")
+            recycleQuietly(root)
             return empty
+        }
+
+        // 遍历整棵语义树（跳过小组件内部深层子节点，命中缓存后仅需数毫秒）
+        val allNodes = ArrayList<AccessibilityNodeInfo>(96)
+        val childrenMap = HashMap<AccessibilityNodeInfo, List<AccessibilityNodeInfo>>(96)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        allNodes.add(root)
+
+        while (queue.isNotEmpty() && allNodes.size < MAX_TRAVERSE_NODES) {
+            val current = queue.removeFirst()
+            val resId = current.viewIdResourceName.orEmpty()
+            val cls = current.className?.toString().orEmpty()
+            if (resId == RES_WIDGET_CONTAINER || cls.contains("AppWidgetHostView")) {
+                continue
+            }
+            val count = current.childCount
+            if (count <= 0) continue
+            val children = ArrayList<AccessibilityNodeInfo>(count)
+            for (i in 0 until count) {
+                if (allNodes.size >= MAX_TRAVERSE_NODES) break
+                val child = try {
+                    current.getChild(i)
+                } catch (_: Throwable) {
+                    null
+                } ?: continue
+                children.add(child)
+                allNodes.add(child)
+                queue.addLast(child)
+            }
+            childrenMap[current] = children
         }
 
         return try {
-            val scene = parseHomeNodeTree(allNodes)
+            val scene = parseLiveTree(allNodes, childrenMap)
             if (scene.mode == HomeBridgeContract.SCENE_NOT_READY) {
                 moduleRef?.log(
                     Log.INFO,
                     TAG,
-                    "HomeBridgeService: scene NOT_READY (fetchedNodes=${allNodes.size})",
+                    "HomeBridgeService: scene NOT_READY (traversedNodes=${allNodes.size})",
                 )
             }
             scene
         } finally {
-            for (node in allNodes.values) {
-                try {
-                    @Suppress("DEPRECATION")
-                    node.recycle()
-                } catch (_: Throwable) {
-                    // ignore
-                }
+            for (n in allNodes) {
+                recycleQuietly(n)
             }
         }
     }
 
-    private fun fetchNodeTree(connection: Any): LinkedHashMap<Long, AccessibilityNodeInfo> {
-        val byId = LinkedHashMap<Long, AccessibilityNodeInfo>(96)
-        val visitedQueries = HashSet<Long>(16)
-        val queue = ArrayDeque<Long>()
-        queue.add(rootNodeIdValue)
-
-        var rounds = 0
-        val deadlineNs = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(90L)
-        while (queue.isNotEmpty() && rounds < 6 && System.nanoTime() < deadlineNs) {
-            val queryId = queue.removeFirst()
-            if (!visitedQueries.add(queryId)) continue
-            rounds++
-
-            val batch = querySingleNodeBatch(connection, queryId, timeoutMs = if (rounds == 1) 45L else 25L)
-            for (info in batch) {
-                val id = getSourceNodeId(info)
-                if (id != -1L && !byId.containsKey(id)) {
-                    byId[id] = info
-                } else if (id == -1L) {
-                    byId[-(byId.size + 1L)] = info
-                }
-            }
-
-            // 查找尚未预取到的关键子树（跳过小组件内部深层子节点）
-            for (info in byId.values) {
-                val resId = info.viewIdResourceName ?: ""
-                val cls = info.className?.toString() ?: ""
-                if (resId == RES_WIDGET_CONTAINER || cls.contains("AppWidgetHostView")) continue
-                val childCount = info.childCount
-                for (i in 0 until childCount) {
-                    val cid = getChildNodeId(info, i)
-                    if (cid != -1L && !byId.containsKey(cid) && !visitedQueries.contains(cid)) {
-                        queue.addLast(cid)
-                    }
-                }
-            }
-        }
-        return byId
+    private fun queryRootNode(
+        findById: Method,
+        client: Any,
+        connectionId: Int,
+        windowId: Int,
+    ): AccessibilityNodeInfo? = try {
+        findById.invoke(
+            client,
+            connectionId,
+            windowId,
+            rootNodeIdValue,
+            false,
+            FLAG_PREFETCH_DESCENDANTS_HYBRID,
+            null as Bundle?,
+        ) as? AccessibilityNodeInfo
+    } catch (t: Throwable) {
+        moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: AIC.findById failed (winId=$windowId)", t)
+        null
     }
 
-    private fun querySingleNodeBatch(
-        connection: Any,
-        nodeId: Long,
-        timeoutMs: Long,
-    ): List<AccessibilityNodeInfo> {
-        val cbIface = a11yCallbackClass ?: return emptyList()
-        val findMethod = connection.javaClass.declaredMethods.firstOrNull {
-            it.name == "findAccessibilityNodeInfoByAccessibilityId" && it.parameterTypes.size >= 7
-        }?.apply { isAccessible = true } ?: return emptyList()
-
-        val collected = ArrayList<AccessibilityNodeInfo>(64)
-        val latch = CountDownLatch(1)
-        val hasPrimary = AtomicBoolean(false)
-
-        val rawBinder = object : Binder(CALLBACK_DESCRIPTOR) {
-            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-                if (code in 1..6) {
-                    try {
-                        data.enforceInterface(CALLBACK_DESCRIPTOR)
-                    } catch (_: Throwable) {
-                        return super.onTransact(code, data, reply, flags)
-                    }
-                }
-                when (code) {
-                    1 -> {
-                        val info = data.readTypedObject(AccessibilityNodeInfo.CREATOR)
-                        data.readInt() // interactionId
-                        synchronized(collected) {
-                            if (info != null) collected.add(info)
-                        }
-                        hasPrimary.set(true)
-                        return true
-                    }
-                    2, 3 -> {
-                        val list = data.createTypedArrayList(AccessibilityNodeInfo.CREATOR)
-                        data.readInt() // interactionId
-                        synchronized(collected) {
-                            if (list != null) collected.addAll(list)
-                        }
-                        latch.countDown()
-                        return true
-                    }
-                    else -> return super.onTransact(code, data, reply, flags)
-                }
-            }
-        }
-
-        val callbackProxy = Proxy.newProxyInstance(
-            cbIface.classLoader,
-            arrayOf(cbIface),
-        ) { _, method, _ ->
-            if (method.name == "asBinder") rawBinder else null
-        }
-
-        val flags = FLAG_PREFETCH_DESCENDANTS_BREADTH_FIRST or FLAG_PREFETCH_UNINTERRUPTIBLE
-        val interactionId = interactionIdSeq.incrementAndGet()
-        val pid = Process.myPid()
-        val tid = Thread.currentThread().id
-
-        try {
-            val paramCount = findMethod.parameterTypes.size
-            val args = arrayOfNulls<Any?>(paramCount)
-            args[0] = nodeId
-            args[1] = null // Region
-            args[2] = interactionId
-            args[3] = callbackProxy
-            args[4] = flags
-            args[5] = pid
-            args[6] = tid
-            // 其余可选参数 (MagnificationSpec, float[], Bundle) 保持 null
-            findMethod.invoke(connection, *args)
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (t: Throwable) {
-            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: querySingleNodeBatch failed", t)
-        }
-
-        synchronized(collected) {
-            return ArrayList(collected)
-        }
-    }
-
-    private fun parseHomeNodeTree(nodesById: Map<Long, AccessibilityNodeInfo>): ParsedScene {
-        // 先检查是否处于原生文件夹展开态（com.miui.home:id/folder_grid_view）
+    private fun parseLiveTree(
+        allNodes: List<AccessibilityNodeInfo>,
+        childrenMap: Map<AccessibilityNodeInfo, List<AccessibilityNodeInfo>>,
+    ): ParsedScene {
         var folderGridNode: AccessibilityNodeInfo? = null
         var workspaceNode: AccessibilityNodeInfo? = null
         var screenContentNode: AccessibilityNodeInfo? = null
@@ -652,9 +696,8 @@ internal object HomeBridgeService {
         var pageIndex = -1
         var totalPages = 0
 
-        for (node in nodesById.values) {
-            val resId = node.viewIdResourceName ?: ""
-            when (resId) {
+        for (node in allNodes) {
+            when (node.viewIdResourceName.orEmpty()) {
                 RES_FOLDER_GRID -> folderGridNode = node
                 RES_WORKSPACE -> workspaceNode = node
                 RES_SCREEN_CONTENT -> screenContentNode = node
@@ -679,13 +722,10 @@ internal object HomeBridgeService {
         // 情况 A：原生文件夹已展开
         if (folderGridNode != null) {
             val gridRect = Rect().also { folderGridNode.getBoundsInScreen(it) }
-            // 标题通常位于 folder_grid_view 正上方（同层级兄弟节点，无 resourceId，有 contentDescription）
             var folderTitle = ""
-            for (node in nodesById.values) {
+            for (node in allNodes) {
                 val desc = node.contentDescription?.toString()?.trim().orEmpty()
-                if (desc.isEmpty()) continue
-                val resId = node.viewIdResourceName.orEmpty()
-                if (resId.isNotEmpty()) continue
+                if (desc.isEmpty() || !node.viewIdResourceName.isNullOrEmpty()) continue
                 val r = Rect().also { node.getBoundsInScreen(it) }
                 if (r.bottom <= gridRect.top + 30 && r.bottom >= gridRect.top - 420 && r.width() > 200) {
                     folderTitle = desc
@@ -693,7 +733,7 @@ internal object HomeBridgeService {
                 }
             }
 
-            collectSubtreeNodes(folderGridNode, nodesById) { child ->
+            walkSubtree(folderGridNode, childrenMap) { child ->
                 if (child.viewIdResourceName == RES_ICON) {
                     val label = child.contentDescription?.toString()?.trim().orEmpty()
                     val r = Rect().also { child.getBoundsInScreen(it) }
@@ -728,20 +768,19 @@ internal object HomeBridgeService {
             return ParsedScene(HomeBridgeContract.SCENE_NOT_READY, 0, 0, "", emptyList())
         }
 
-        val hotseatChildIds = HashSet<Long>()
+        val hotseatNodes = HashSet<AccessibilityNodeInfo>()
         if (hotseatNode != null) {
-            collectSubtreeNodes(hotseatNode, nodesById) { child ->
-                val cid = getSourceNodeId(child)
-                if (cid != -1L) hotseatChildIds.add(cid)
-                val resId = child.viewIdResourceName ?: ""
+            walkSubtree(hotseatNode, childrenMap) { child ->
+                hotseatNodes.add(child)
+                val resId = child.viewIdResourceName.orEmpty()
                 val label = child.contentDescription?.toString()?.trim().orEmpty()
                 val r = Rect().also { child.getBoundsInScreen(it) }
-                if (r.width() <= 20 || r.height() <= 20) return@collectSubtreeNodes
+                if (r.width() <= 20 || r.height() <= 20) return@walkSubtree
                 when (resId) {
                     RES_ICON -> if (label.isNotEmpty()) {
                         parsed.add(
                             ParsedNode(
-                                nodeId = cid,
+                                nodeId = getSourceNodeId(child),
                                 kind = HomeBridgeContract.NODE_DOCK_APP,
                                 label = label,
                                 bounds = r,
@@ -752,7 +791,7 @@ internal object HomeBridgeService {
                     RES_FOLDER -> {
                         parsed.add(
                             ParsedNode(
-                                nodeId = cid,
+                                nodeId = getSourceNodeId(child),
                                 kind = HomeBridgeContract.NODE_DOCK_FOLDER,
                                 label = label,
                                 bounds = r,
@@ -764,19 +803,18 @@ internal object HomeBridgeService {
             }
         }
 
-        collectSubtreeNodes(screenContentNode, nodesById) { child ->
-            val cid = getSourceNodeId(child)
-            if (cid in hotseatChildIds) return@collectSubtreeNodes
-            val resId = child.viewIdResourceName ?: ""
+        walkSubtree(screenContentNode, childrenMap) { child ->
+            if (child in hotseatNodes) return@walkSubtree
+            val resId = child.viewIdResourceName.orEmpty()
             val label = child.contentDescription?.toString()?.trim().orEmpty()
             val r = Rect().also { child.getBoundsInScreen(it) }
-            if (r.width() <= 20 || r.height() <= 20) return@collectSubtreeNodes
+            if (r.width() <= 20 || r.height() <= 20) return@walkSubtree
 
             when (resId) {
                 RES_ICON -> if (label.isNotEmpty()) {
                     parsed.add(
                         ParsedNode(
-                            nodeId = cid,
+                            nodeId = getSourceNodeId(child),
                             kind = HomeBridgeContract.NODE_APP,
                             label = label,
                             bounds = r,
@@ -786,18 +824,15 @@ internal object HomeBridgeService {
                 }
 
                 RES_FOLDER -> {
-                    // 收集文件夹直接子项（大文件夹会暴露带 contentDescription 的直达子 App 节点）
                     val directChildren = ArrayList<ParsedNode>()
-                    val count = child.childCount
-                    for (i in 0 until count) {
-                        val subId = getChildNodeId(child, i)
-                        val sub = nodesById[subId] ?: continue
+                    val subList = childrenMap[child].orEmpty()
+                    for (sub in subList) {
                         val subLabel = sub.contentDescription?.toString()?.trim().orEmpty()
                         val subRect = Rect().also { sub.getBoundsInScreen(it) }
                         if (subLabel.isNotEmpty() && subRect.width() > 30 && subRect.height() > 30) {
                             directChildren.add(
                                 ParsedNode(
-                                    nodeId = subId,
+                                    nodeId = getSourceNodeId(sub),
                                     kind = HomeBridgeContract.NODE_BIG_FOLDER_CHILD,
                                     label = subLabel,
                                     bounds = subRect,
@@ -810,7 +845,7 @@ internal object HomeBridgeService {
                     val isBigFolder = directChildren.isNotEmpty() || r.width() > r.height() * 1.35f || r.width() > 420
                     parsed.add(
                         ParsedNode(
-                            nodeId = cid,
+                            nodeId = getSourceNodeId(child),
                             kind = if (isBigFolder) {
                                 HomeBridgeContract.NODE_BIG_FOLDER
                             } else {
@@ -835,26 +870,20 @@ internal object HomeBridgeService {
         )
     }
 
-    private fun collectSubtreeNodes(
+    private fun walkSubtree(
         root: AccessibilityNodeInfo,
-        nodesById: Map<Long, AccessibilityNodeInfo>,
+        childrenMap: Map<AccessibilityNodeInfo, List<AccessibilityNodeInfo>>,
         visitor: (AccessibilityNodeInfo) -> Unit,
     ) {
-        val visited = HashSet<Long>()
         val stack = ArrayDeque<AccessibilityNodeInfo>()
         stack.add(root)
         while (stack.isNotEmpty()) {
             val current = stack.removeFirst()
-            val id = getSourceNodeId(current)
-            if (id != -1L && !visited.add(id)) continue
-            val resId = current.viewIdResourceName ?: ""
-            if (resId == RES_WIDGET_CONTAINER) continue
+            if (current.viewIdResourceName == RES_WIDGET_CONTAINER) continue
             visitor(current)
-            val count = current.childCount
-            for (i in 0 until count) {
-                val cid = getChildNodeId(current, i)
-                val child = nodesById[cid] ?: continue
-                stack.addLast(child)
+            val children = childrenMap[current] ?: continue
+            for (c in children) {
+                stack.addLast(c)
             }
         }
     }
@@ -863,53 +892,29 @@ internal object HomeBridgeService {
 
     private fun performHomeNodeClick(nodeId: Long): Boolean {
         if (nodeId == -1L) return false
-        val ws = findVisibleHomeWindow() ?: return false
-        val conn = findHomeAccessibilityConnection(ws) ?: return false
-        val cbIface = a11yCallbackClass ?: return false
-        val performMethod = conn.javaClass.declaredMethods.firstOrNull {
-            it.name == "performAccessibilityAction" && it.parameterTypes.size >= 8
-        }?.apply { isAccessible = true } ?: return false
-
-        val latch = CountDownLatch(1)
-        val okRef = AtomicBoolean(false)
-        val rawBinder = object : Binder(CALLBACK_DESCRIPTOR) {
-            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-                if (code == 4) {
-                    try {
-                        data.enforceInterface(CALLBACK_DESCRIPTOR)
-                        okRef.set(data.readBoolean())
-                        data.readInt()
-                    } catch (_: Throwable) {
-                        // ignore
-                    } finally {
-                        latch.countDown()
-                    }
-                    return true
-                }
-                return super.onTransact(code, data, reply, flags)
-            }
-        }
-        val callbackProxy = Proxy.newProxyInstance(
-            cbIface.classLoader,
-            arrayOf(cbIface),
-        ) { _, method, _ ->
-            if (method.name == "asBinder") rawBinder else null
-        }
-
+        val session = openBridgeSession() ?: return false
+        val performAction = aicPerformAction ?: return false
         return try {
-            performMethod.invoke(
-                conn,
+            val ok = (performAction.invoke(
+                session.client,
+                session.connectionId,
+                session.windowId,
                 nodeId,
                 AccessibilityNodeInfo.ACTION_CLICK,
                 null as Bundle?,
-                interactionIdSeq.incrementAndGet(),
-                callbackProxy,
-                0,
-                Process.myPid(),
-                Thread.currentThread().id,
-            )
-            latch.await(60L, TimeUnit.MILLISECONDS)
-            okRef.get()
+            ) as? Boolean) == true
+            if (!ok && session.windowId != ACTIVE_WINDOW_ID) {
+                (performAction.invoke(
+                    session.client,
+                    session.connectionId,
+                    ACTIVE_WINDOW_ID,
+                    nodeId,
+                    AccessibilityNodeInfo.ACTION_CLICK,
+                    null as Bundle?,
+                ) as? Boolean) == true
+            } else {
+                ok
+            }
         } catch (t: Throwable) {
             moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: performHomeNodeClick failed", t)
             false
@@ -990,55 +995,40 @@ internal object HomeBridgeService {
         return found
     }
 
-    private fun findHomeAccessibilityConnection(ws: Any): Any? {
-        val awm = resolveA11yWindowManager() ?: return null
+    private fun resolveHomeWindowId(ws: Any): Int {
+        val awm = resolveA11yWindowManager() ?: return -1
         val client = ScReflect.fieldValue(ws, "mClient")
         val windowToken = try {
             client?.javaClass?.findMethodOrNull("asBinder")?.invoke(client) as? IBinder
         } catch (_: Throwable) {
             null
         }
-
-        // 方式 1：通过 WindowState.mClient.asBinder() 精确查 windowId
         if (windowToken != null) {
             try {
                 val findWinId = awm.javaClass.findMethodOrNull(
                     "findWindowIdLocked",
                     arrayOf(Int::class.javaPrimitiveType!!, IBinder::class.java),
                 )
-                val getConn = awm.javaClass.findMethodOrNull(
-                    "getConnectionLocked",
-                    arrayOf(Int::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!),
-                )
-                if (findWinId != null && getConn != null) {
-                    val winId = (findWinId.invoke(awm, 0, windowToken) as? Int) ?: -1
-                    if (winId != -1) {
-                        val wrapper = getConn.invoke(awm, 0, winId)
-                        val remote = wrapper?.javaClass?.findMethodOrNull("getRemote")?.invoke(wrapper)
-                        if (remote != null) return remote
-                    }
-                }
+                val winId = (findWinId?.invoke(awm, 0, windowToken) as? Int) ?: -1
+                if (winId != -1) return winId
             } catch (_: Throwable) {
-                // fall through to map scan
+                // fall through
             }
         }
-
-        // 方式 2：兜底遍历 mInteractionConnections[user=0] 中 packageName == com.miui.home 的连接
         return try {
             @Suppress("UNCHECKED_CAST")
             val userMap = ScReflect.fieldValue(awm, "mInteractionConnections") as? SparseArray<SparseArray<Any>>
-            val userConns = userMap?.get(0) ?: return null
+            val userConns = userMap?.get(0) ?: return -1
             for (i in userConns.size() - 1 downTo 0) {
                 val wrapper = userConns.valueAt(i) ?: continue
                 val pkg = ScReflect.fieldValue(wrapper, "mPackageName") as? String
                 if (pkg == HyperDuskKeys.PKG_HOME) {
-                    val remote = ScReflect.fieldValue(wrapper, "mConnection")
-                    if (remote != null) return remote
+                    return userConns.keyAt(i)
                 }
             }
-            null
+            -1
         } catch (_: Throwable) {
-            null
+            -1
         }
     }
 
@@ -1063,10 +1053,13 @@ internal object HomeBridgeService {
         -1L
     }
 
-    private fun getChildNodeId(info: AccessibilityNodeInfo, index: Int): Long = try {
-        (nodeGetChildId?.invoke(info, index) as? Long) ?: -1L
-    } catch (_: Throwable) {
-        -1L
+    private fun recycleQuietly(info: AccessibilityNodeInfo) {
+        try {
+            @Suppress("DEPRECATION")
+            info.recycle()
+        } catch (_: Throwable) {
+            // ignore
+        }
     }
 
     private fun isAuthorizedCaller(uid: Int): Boolean {
