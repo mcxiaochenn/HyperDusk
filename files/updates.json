@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16 07:28:50",
+  "updatedAt": "2026-12-16 07:35:15",
   "channels": {
     "ci": {
       "versionName": "0.2.0-dev.84",
@@ -26,6 +26,19 @@
       "sizeBytes": 2865428,
       "changelog": "chore(release): bump versionName to 0.1.3 and prefix commit log authors with @",
       "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/releases/tag/v0.1.3"
+    },
+    "beta": {
+      "versionName": "0.2.0-beta.1",
+      "versionCode": 84,
+      "gitHash": "195204f",
+      "buildTime": "2026-12-16 07:35:15",
+      "fileName": "HyperDusk-0.2.0-beta.1-release.apk",
+      "downloadUrl": "files/beta/HyperDusk-0.2.0-beta.1-release.apk",
+      "sha256": "9a8c15e9b1df96f01dcad1097aeed3077bc445810778b338f525f5b1f6df01fe",
+      "sizeBytes": 3422018,
+      "changelog": "### 重点新特性（公开测试）\n- **新增「系统桌面 · 图标下沉手势」（默认关闭，实验性功能）**：\n  - 复刻 ColorOS 14 单手边缘上滑图标聚拢体验，深度适配 HyperOS 4（`com.miui.home` 8.01 Flutter + Rust 架构）；\n  - 单指从屏幕左/右中下部边缘上滑，隐藏桌面层并完整保留底层实时壁纸，当前页图标与大小文件夹按 **120fps RK4 物理弹簧**从真实原位飞落聚拢至拇指舒适区，松手即开；\n  - 接入 HyperOS 4 原生 `IconCustomizer` 主题图标与 `BackgroundBlurDrawable` 硬件多区域实时高斯模糊，还原通透流光毛玻璃文件夹（1×1 小文件夹 3×3 微缩预览、2×2 / 2×1 大文件夹直达图标与末格 2×2 预览）及原生文件夹展开联动；\n  - 支持在已展开的原生文件夹内部同样使用边缘上滑下沉；支持外边缘与底部死区外 1:1 跟手按速放回、切屏瞬间防旧页残留与长按思考心跳保活；\n  - 新增 `com.miui.home` 模块作用域与三级设置页（设置 → 系统桌面 → 图标下沉手势），首次使用请在 LSPosed 中勾选「系统桌面」并重启作用域。\n\n### 分发与更新体系升级\n- **升级为三通道分发体系（稳定版 / 预览版 Beta / 开发版 CI）**：\n  - 稳定版（正式 Release）与预览版（GitHub Pre-Release）进入 Release 产物，开发版仅保留于 CI 与加速站；\n  - 「设置 → 更新通道」支持在「稳定版 / 预览版（Beta）/ 开发版（CI）」之间无缝切换（同签名覆盖，有 Root 时支持 `pm install -r -d` 跨通道降级），并全面同步至中国大陆 EdgeOne 加速节点（`hyperdusk.mcxiaochen.top`）；\n  - 预览版通道在后续遇到更新的正式版时将自动平滑毕业，且全程隔离主干 CI 变动，适合公开测试使用。\n\n### 细节优化与修复\n- 修复「关于 → 应用信息」中已开启子功能计数未按默认开关值统计的问题；\n- 模块简介标语更新为 `Make HyperOS Great Again x2!`。",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/releases/tag/v0.2.0-beta.1",
+      "prerelease": true
     }
   }
 }
