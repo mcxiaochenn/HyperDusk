@@ -22,6 +22,7 @@ import com.mcxiaochen.hyperdusk.hook.core.ScReflect
 import com.mcxiaochen.hyperdusk.hook.core.findClassOrNull
 import com.mcxiaochen.hyperdusk.hook.core.findFieldOrNull
 import com.mcxiaochen.hyperdusk.hook.core.findMethodOrNull
+import com.mcxiaochen.hyperdusk.hook.core.hookConstructor
 import com.mcxiaochen.hyperdusk.hook.core.hookMethod
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
@@ -235,7 +236,7 @@ internal object HomeBridgeService {
             amsCls.declaredConstructors.firstOrNull()?.apply { isAccessible = true }
         }
         if (ctor != null) {
-            module.hookMethod("system_server:AMS#<init>(HomeBridge)", ctor) { chain ->
+            module.hookConstructor("system_server:AMS#<init>(HomeBridge)", ctor) { chain ->
                 val res = chain.proceed()
                 val ams = chain.getThisObject()
                 if (ams != null) {
