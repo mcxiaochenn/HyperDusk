@@ -483,14 +483,33 @@ internal object HomeBridgeService {
 
     private fun queryLiveHomeScene(): ParsedScene {
         val empty = ParsedScene(HomeBridgeContract.SCENE_NOT_READY, 0, 0, "", emptyList())
-        val ws = findVisibleHomeWindow() ?: return empty
-        val conn = findHomeAccessibilityConnection(ws) ?: return empty
+        val ws = findVisibleHomeWindow()
+        if (ws == null) {
+            moduleRef?.log(Log.INFO, TAG, "HomeBridgeService: queryLiveHomeScene aborted (home WindowState not visible)")
+            return empty
+        }
+        val conn = findHomeAccessibilityConnection(ws)
+        if (conn == null) {
+            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: queryLiveHomeScene aborted (no a11y connection for com.miui.home)")
+            return empty
+        }
 
         val allNodes = fetchNodeTree(conn)
-        if (allNodes.isEmpty()) return empty
+        if (allNodes.isEmpty()) {
+            moduleRef?.log(Log.WARN, TAG, "HomeBridgeService: queryLiveHomeScene aborted (fetched 0 nodes, rootId=$rootNodeIdValue)")
+            return empty
+        }
 
         return try {
-            parseHomeNodeTree(allNodes)
+            val scene = parseHomeNodeTree(allNodes)
+            if (scene.mode == HomeBridgeContract.SCENE_NOT_READY) {
+                moduleRef?.log(
+                    Log.INFO,
+                    TAG,
+                    "HomeBridgeService: scene NOT_READY (fetchedNodes=${allNodes.size})",
+                )
+            }
+            scene
         } finally {
             for (node in allNodes.values) {
                 try {
@@ -516,7 +535,7 @@ internal object HomeBridgeService {
             if (!visitedQueries.add(queryId)) continue
             rounds++
 
-            val batch = querySingleNodeBatch(connection, queryId, timeoutMs = 45L)
+            val batch = querySingleNodeBatch(connection, queryId, timeoutMs = if (rounds == 1) 45L else 25L)
             for (info in batch) {
                 val id = getSourceNodeId(info)
                 if (id != -1L && !byId.containsKey(id)) {

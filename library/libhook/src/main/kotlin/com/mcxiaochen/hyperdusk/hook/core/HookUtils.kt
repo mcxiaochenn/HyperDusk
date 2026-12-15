@@ -22,28 +22,45 @@ internal fun ClassLoader.findClassOrNull(className: String): Class<*>? = try {
     null
 }
 
-/** 查找声明方法或继承的 public 方法，找不到返回 null。 */
+/** 沿继承链查找方法并解除访问限制（兼容父类包私有/受保护方法），找不到返回 null。 */
 internal fun Class<*>.findMethodOrNull(
     methodName: String,
     parameterTypes: Array<Class<*>> = emptyArray(),
 ): Method? {
-    try {
-        return getDeclaredMethod(methodName, *parameterTypes)
-    } catch (_: Throwable) {
-        // 继续尝试 public 继承方法
+    var current: Class<*>? = this
+    while (current != null) {
+        try {
+            return current.getDeclaredMethod(methodName, *parameterTypes).apply {
+                isAccessible = true
+            }
+        } catch (_: Throwable) {
+            // 继续向上查找父类声明的方法
+        }
+        current = current.superclass
     }
     return try {
-        getMethod(methodName, *parameterTypes)
+        getMethod(methodName, *parameterTypes).apply {
+            isAccessible = true
+        }
     } catch (_: Throwable) {
         null
     }
 }
 
-/** 查找字段并解除访问限制。 */
-internal fun Class<*>.findFieldOrNull(fieldName: String): Field? = try {
-    getDeclaredField(fieldName).apply { isAccessible = true }
-} catch (_: Throwable) {
-    null
+/** 沿继承链查找字段并解除访问限制。 */
+internal fun Class<*>.findFieldOrNull(fieldName: String): Field? {
+    var current: Class<*>? = this
+    while (current != null) {
+        try {
+            return current.getDeclaredField(fieldName).apply {
+                isAccessible = true
+            }
+        } catch (_: Throwable) {
+            // 继续向上查找父类字段
+        }
+        current = current.superclass
+    }
+    return null
 }
 
 /** 安装带有保护模式的 Hook，返回句柄用于诊断。 */
