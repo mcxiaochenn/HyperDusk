@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 18:27:54",
+  "updatedAt": "2026-12-15 18:39:19",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.74",
-      "versionCode": 74,
-      "gitHash": "10d8b61",
-      "buildTime": "2026-12-15 18:27:54",
-      "fileName": "HyperDusk-0.1.3-c74-10d8b61-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c74-10d8b61-release.apk",
-      "sha256": "b28669a22b992535c1791f3e18e2240de5fdeb5e939b9103ea88947841442b75",
-      "sizeBytes": 3372772,
-      "changelog": "fix(systemui): survive HyperOS GestureStub penetrate on extreme edges via DO_NOT_PILFER primary monitor",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/10d8b615f43d2ec1238005885f6faf424752a0a9"
+      "versionName": "0.1.3-dev.75",
+      "versionCode": 75,
+      "gitHash": "7da327b",
+      "buildTime": "2026-12-15 18:39:19",
+      "fileName": "HyperDusk-0.1.3-c75-7da327b-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c75-7da327b-release.apk",
+      "sha256": "bf5e2faf4b947a5d01345d7ee11504a6f32e403243f92bd3f8ff955e55ea6cff",
+      "sizeBytes": 3389151,
+      "changelog": "feat(systemui): Phase 4 icon pull-down overlay, LauncherProvider repo, folder support, and thick-case ergonomics",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/7da327b854393a045b038ecd07b6c06d071dcc58"
     },
     "stable": {
       "versionName": "0.1.3",
