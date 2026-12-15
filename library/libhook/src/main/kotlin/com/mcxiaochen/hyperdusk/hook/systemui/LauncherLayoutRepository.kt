@@ -71,6 +71,79 @@ internal class LauncherLayoutRepository(
         return null
     }
 
+    /** 按应用标题在指定屏（优先）或全局快照中反查 [LauncherAppItem]。 */
+    fun findAppByTitle(
+        title: String,
+        preferredPage: LauncherScreenPage? = null,
+        snapshot: LauncherSnapshot = snapshotRef.get(),
+    ): LauncherAppItem? {
+        val needle = title.trim()
+        if (needle.isEmpty()) return null
+        if (preferredPage != null) {
+            findAppInPage(preferredPage, needle)?.let { return it }
+        }
+        snapshot.dockApps.firstOrNull { it.title.equals(needle, ignoreCase = true) }?.let { return it }
+        for (page in snapshot.pages) {
+            if (page === preferredPage) continue
+            findAppInPage(page, needle)?.let { return it }
+        }
+        return null
+    }
+
+    /** 按文件夹标题与可见子 App 列表精准匹配原生已展开文件夹对应的子 App 列表。 */
+    fun findFolderChildren(
+        folderTitle: String,
+        visibleAppTitles: List<String>,
+        snapshot: LauncherSnapshot = snapshotRef.get(),
+    ): List<LauncherAppItem> {
+        val allFolders = ArrayList<Pair<String, List<LauncherAppItem>>>()
+        for (page in snapshot.pages) {
+            for (slot in page.slots) {
+                when (slot) {
+                    is LauncherSlot.SmallFolderSlot -> allFolders.add(slot.title to slot.children)
+                    is LauncherSlot.BigFolderSlot -> allFolders.add(slot.title to slot.children)
+                    else -> Unit
+                }
+            }
+        }
+        if (allFolders.isEmpty()) return emptyList()
+
+        val visibleSet = visibleAppTitles.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        var best: List<LauncherAppItem>? = null
+        var bestScore = -1
+        for ((title, children) in allFolders) {
+            var score = 0
+            if (folderTitle.isNotBlank() && title.equals(folderTitle.trim(), ignoreCase = true)) {
+                score += 100
+            }
+            if (visibleSet.isNotEmpty()) {
+                score += children.count { it.title.trim().lowercase() in visibleSet } * 10
+            }
+            if (score > bestScore) {
+                bestScore = score
+                best = children
+            }
+        }
+        return if (bestScore > 0) best.orEmpty() else emptyList()
+    }
+
+    private fun findAppInPage(page: LauncherScreenPage, needle: String): LauncherAppItem? {
+        for (slot in page.slots) {
+            when (slot) {
+                is LauncherSlot.AppSlot -> {
+                    if (slot.app.title.equals(needle, ignoreCase = true)) return slot.app
+                }
+                is LauncherSlot.BigFolderSlot -> {
+                    slot.children.firstOrNull { it.title.equals(needle, ignoreCase = true) }?.let { return it }
+                }
+                is LauncherSlot.SmallFolderSlot -> {
+                    slot.children.firstOrNull { it.title.equals(needle, ignoreCase = true) }?.let { return it }
+                }
+            }
+        }
+        return null
+    }
+
     fun refreshAsync(force: Boolean) {
         if (!force && !dirty.get() && snapshotRef.get().pages.isNotEmpty()) return
         if (!loading.compareAndSet(false, true)) return
@@ -382,6 +455,6 @@ internal class LauncherLayoutRepository(
         const val ITEM_TYPE_BIG_FOLDER_2X2 = 22
         const val ITEM_TYPE_BIG_FOLDER_2X1 = 52
 
-        const val ICON_CACHE_PX = 96
+        const val ICON_CACHE_PX = 144
     }
 }

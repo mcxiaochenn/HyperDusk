@@ -143,6 +143,9 @@ internal object HomeStateTracker {
         if (!zoom.isFinite()) return
         val clamped = zoom.coerceIn(0f, 1f)
         HomeStateStore.updateWallpaperZoom(clamped, SystemClock.uptimeMillis())
+        if (clamped >= 0.45f) {
+            HomeBridgeService.onLauncherLeftForeground("wallpaper_zoom_out")
+        }
         val prev = lastLoggedZoom
         if (prev < 0f || abs(clamped - prev) >= 0.25f || (clamped == 0f && prev > 0f)) {
             lastLoggedZoom = clamped

@@ -57,7 +57,9 @@ internal object SystemUiHooks {
                     try {
                         val repo = LauncherLayoutRepository(module, app)
                         repo.startAndWarmup()
-                        val manager = IconPullDownOverlayManager(module, app, repo)
+                        val bridge = SystemServerHomeBridge(module)
+                        val ping = bridge.ping()
+                        val manager = IconPullDownOverlayManager(module, app, repo, bridge)
                         val controller = IconPullDownInputController(module, app, classLoader)
                         controller.overlaySink = manager
                         if (controller.start()) {
@@ -68,7 +70,8 @@ internal object SystemUiHooks {
                                 Log.INFO,
                                 TAG,
                                 "systemui icon pull-down ready (repo=${layoutRepository != null}, " +
-                                    "overlay=${overlayManager != null}, input=${inputController != null})",
+                                    "overlay=${overlayManager != null}, input=${inputController != null}, " +
+                                    "homeBridgeAlive=${ping.alive}, bridgeVer=${ping.version}, a11yReady=${ping.accessibilityReady})",
                             )
                         }
                     } catch (t: Throwable) {

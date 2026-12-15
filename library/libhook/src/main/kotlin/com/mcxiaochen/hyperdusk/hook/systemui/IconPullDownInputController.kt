@@ -36,7 +36,7 @@ internal class IconPullDownInputController(
 ) {
 
     interface OverlaySink {
-        fun onActivated(side: EdgePullDownStateMachine.Side, x: Float, y: Float)
+        fun onActivated(side: EdgePullDownStateMachine.Side, x: Float, y: Float): Boolean
         fun onMove(x: Float, y: Float)
         fun onCommit(x: Float, y: Float)
         fun onCancel(reason: String)
@@ -78,6 +78,15 @@ internal class IconPullDownInputController(
         canStart = { homeGuard.canTriggerOnCurrentScreen() },
         listener = object : EdgePullDownStateMachine.Listener {
             override fun onActivated(side: EdgePullDownStateMachine.Side, x: Float, y: Float) {
+                val accepted = overlaySink?.onActivated(side, x, y) ?: false
+                if (!accepted) {
+                    module.log(
+                        Log.INFO,
+                        TAG,
+                        "icon_pulldown: ACTIVE rejected by stage (side=$side, x=${x.toInt()}, y=${y.toInt()})",
+                    )
+                    return
+                }
                 val pilfered = pilferPointersSafe()
                 performTickHapticIfEnabled()
                 module.log(
@@ -85,7 +94,6 @@ internal class IconPullDownInputController(
                     TAG,
                     "icon_pulldown: ACTIVE(side=$side, x=${x.toInt()}, y=${y.toInt()}, pilfered=$pilfered)",
                 )
-                overlaySink?.onActivated(side, x, y)
             }
 
             override fun onMove(x: Float, y: Float) {

@@ -1,7 +1,7 @@
 package com.mcxiaochen.hyperdusk.hook.systemui
 
 /**
- * 桌面与文件夹条目不可变数据模型（供 [LauncherLayoutRepository] 与 [IconPullDownOverlayView] 共享）。
+ * 桌面与文件夹条目不可变数据模型（供 [LauncherLayoutRepository] 与 [IconPullDownStageView] 共享）。
  */
 internal data class LauncherAppItem(
     val id: Long,
@@ -54,8 +54,8 @@ internal sealed interface LauncherSlot {
         val children: List<LauncherAppItem>,
     ) : LauncherSlot {
 
-        /** 2×2 大文件夹采用 3×3（9 格）；2×1 宽大文件夹采用 4×1（4 格）。 */
-        val innerCols: Int get() = if (spanX >= 2 && spanY >= 2) 3 else 4
+        /** 2×2 大文件夹采用 3×3（9 格）；2×1 宽大文件夹采用 3×1（3 格，与真机 HyperOS 8.01 一致）。 */
+        val innerCols: Int get() = 3
         val innerRows: Int get() = if (spanX >= 2 && spanY >= 2) 3 else 1
         val capacity: Int get() = innerCols * innerRows
 

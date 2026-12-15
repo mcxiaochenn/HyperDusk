@@ -56,6 +56,7 @@ internal object SystemServerHooks {
         installBackTapTorchToggleHook(module, classLoader)
         VolumeUpDoubleClickHook.install(module, classLoader)
         HomeStateTracker.install(module, classLoader)
+        HomeBridgeService.install(module, classLoader)
     }
 
     private fun isBackTapTorchEnabled(module: XposedModule): Boolean = try {
