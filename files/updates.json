@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 18:21:01",
+  "updatedAt": "2026-12-15 18:27:54",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.73",
-      "versionCode": 73,
-      "gitHash": "e9b111e",
-      "buildTime": "2026-12-15 18:21:01",
-      "fileName": "HyperDusk-0.1.3-c73-e9b111e-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c73-e9b111e-release.apk",
-      "sha256": "0f627dfb5bc6a6510e33cb3e3981923585631fce0e3328fce150825ab6e88345",
-      "sizeBytes": 3372777,
-      "changelog": "fix(systemui): keep SystemUiHooks singleton field so InputController is never GC'd",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/e9b111e515b1dd58d27bc89e5505bb39f98d3f88"
+      "versionName": "0.1.3-dev.74",
+      "versionCode": 74,
+      "gitHash": "10d8b61",
+      "buildTime": "2026-12-15 18:27:54",
+      "fileName": "HyperDusk-0.1.3-c74-10d8b61-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c74-10d8b61-release.apk",
+      "sha256": "b28669a22b992535c1791f3e18e2240de5fdeb5e939b9103ea88947841442b75",
+      "sizeBytes": 3372772,
+      "changelog": "fix(systemui): survive HyperOS GestureStub penetrate on extreme edges via DO_NOT_PILFER primary monitor",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/10d8b615f43d2ec1238005885f6faf424752a0a9"
     },
     "stable": {
       "versionName": "0.1.3",
