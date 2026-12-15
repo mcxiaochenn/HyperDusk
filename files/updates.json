@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 17:27:59",
+  "updatedAt": "2026-12-15 17:59:46",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.69",
-      "versionCode": 69,
-      "gitHash": "6b2a5e3",
-      "buildTime": "2026-12-15 17:27:59",
-      "fileName": "HyperDusk-0.1.3-c69-6b2a5e3-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c69-6b2a5e3-release.apk",
-      "sha256": "f4a64cdc57567d730c95b4887ea0ea71fc4d3915302c181299693dc83529d303",
-      "sizeBytes": 3372706,
-      "changelog": "feat(home): Phase 2 wallpaper state tracker and native FRB probe v2",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/6b2a5e3c731f7504b5de8ca60646ca1a1f2023d4"
+      "versionName": "0.1.3-dev.70",
+      "versionCode": 70,
+      "gitHash": "3ee11eb",
+      "buildTime": "2026-12-15 17:59:46",
+      "fileName": "HyperDusk-0.1.3-c70-3ee11eb-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c70-3ee11eb-release.apk",
+      "sha256": "0567eec981dfbdfe6608860e796b4368fc0e8eabdfb22a8757db82ab2b808aec",
+      "sizeBytes": 3372747,
+      "changelog": "feat(systemui): Phase 3 edge pull-down gesture interceptor and anti-conflict state machine",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/3ee11ebde7f8cc07ad54461a58e56361502429b9"
     },
     "stable": {
       "versionName": "0.1.3",
