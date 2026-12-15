@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 19:13:09",
+  "updatedAt": "2026-12-15 19:32:16",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.77",
-      "versionCode": 77,
-      "gitHash": "99aa4ad",
-      "buildTime": "2026-12-15 19:13:09",
-      "fileName": "HyperDusk-0.1.3-c77-99aa4ad-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c77-99aa4ad-release.apk",
-      "sha256": "f8b9cca048d55c2eb988cf1faf8e1b1df2995d0b58692dbaee060a0527046f9a",
-      "sizeBytes": 3421929,
-      "changelog": "fix(libhook): use hookConstructor for AccessibilityManagerService ctor",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/99aa4ad03616bb8f5c58eb1778234f69f72e21dd"
+      "versionName": "0.1.3-dev.78",
+      "versionCode": 78,
+      "gitHash": "504d310",
+      "buildTime": "2026-12-15 19:32:16",
+      "fileName": "HyperDusk-0.1.3-c78-504d310-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c78-504d310-release.apk",
+      "sha256": "9542f3a1d1904fb93cebefa252e6204d499d922cb4922c0b9d0c7ed8206a0d1c",
+      "sizeBytes": 3421956,
+      "changelog": "fix(libhook): walk superclass chain and set isAccessible in HookUtils reflection helpers",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/504d310830567c9d9014938c36c5e398f62667e0"
     },
     "stable": {
       "versionName": "0.1.3",
