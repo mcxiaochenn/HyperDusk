@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 18:39:19",
+  "updatedAt": "2026-12-15 19:13:09",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.75",
-      "versionCode": 75,
-      "gitHash": "7da327b",
-      "buildTime": "2026-12-15 18:39:19",
-      "fileName": "HyperDusk-0.1.3-c75-7da327b-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c75-7da327b-release.apk",
-      "sha256": "bf5e2faf4b947a5d01345d7ee11504a6f32e403243f92bd3f8ff955e55ea6cff",
-      "sizeBytes": 3389151,
-      "changelog": "feat(systemui): Phase 4 icon pull-down overlay, LauncherProvider repo, folder support, and thick-case ergonomics",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/7da327b854393a045b038ecd07b6c06d071dcc58"
+      "versionName": "0.1.3-dev.77",
+      "versionCode": 77,
+      "gitHash": "99aa4ad",
+      "buildTime": "2026-12-15 19:13:09",
+      "fileName": "HyperDusk-0.1.3-c77-99aa4ad-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c77-99aa4ad-release.apk",
+      "sha256": "f8b9cca048d55c2eb988cf1faf8e1b1df2995d0b58692dbaee060a0527046f9a",
+      "sizeBytes": 3421929,
+      "changelog": "fix(libhook): use hookConstructor for AccessibilityManagerService ctor",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/99aa4ad03616bb8f5c58eb1778234f69f72e21dd"
     },
     "stable": {
       "versionName": "0.1.3",
