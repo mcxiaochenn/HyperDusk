@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 19:38:48",
+  "updatedAt": "2026-12-15 19:50:39",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.79",
-      "versionCode": 79,
-      "gitHash": "4437621",
-      "buildTime": "2026-12-15 19:38:48",
-      "fileName": "HyperDusk-0.1.3-c79-4437621-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c79-4437621-release.apk",
-      "sha256": "aae256196f73363d400d3b711bc889b33cee248d554e5e5da6d560017193c6b4",
-      "sizeBytes": 3421913,
-      "changelog": "fix(system_server): set Binder descriptor on accessibility callback for Rust libbinder_ndk",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/4437621d7b2b35c44266404f3045a6225cc5d0d1"
+      "versionName": "0.1.3-dev.80",
+      "versionCode": 80,
+      "gitHash": "d79ef06",
+      "buildTime": "2026-12-15 19:50:39",
+      "fileName": "HyperDusk-0.1.3-c80-d79ef06-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c80-d79ef06-release.apk",
+      "sha256": "d6dc19b5e7f4a039057852f3bd0027ab9ccf0dba9d7e193a1dd81038790ecca3",
+      "sizeBytes": 3421935,
+      "changelog": "refactor(system_server): use official AMS InteractionBridge and AccessibilityInteractionClient for live scene query",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/d79ef06b0eba639f369c854e09f0657fd99e5b55"
     },
     "stable": {
       "versionName": "0.1.3",
