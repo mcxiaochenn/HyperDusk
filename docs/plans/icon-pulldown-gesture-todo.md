@@ -68,28 +68,27 @@
 
 ---
 
-## Phase 3：`SystemUI` 边缘手势拦截与防冲突（核心落地）
+## Phase 3：`SystemUI` 边缘手势拦截与防冲突（已完成 · 真机 4/4 通过）
 
-- [x] 在 `com.android.systemui` 侧通过内置 `InputMonitorCompat`（`InputManagerGlobal.monitorGestureInput` + `Choreographer` `InputEventReceiver`）建立全局边缘手势监听，激活时调用 `pilferPointers()` 压过 `com.miui.home` 的 `GestureStubLeft` / `GestureStubRight`（宽 68px）。
-- [x] 落地 `SystemUiHomeGuard`（仅在 `ACTION_DOWN` 命中边缘热区时低频校验：总/子开关开启 + 未锁屏 + 竖屏 + 前台顶层为 `com.miui.home/com.miui.home.launcher.Launcher`）。
-- [x] 落地 `EdgePullDownStateMachine`（`IDLE -> TRACKING -> ACTIVE -> COMMIT/CANCEL`，边距 24dp、高度 35%–90%、上滑阈值 28dp、角度比 `-dy >= 1.6*|dx|`、多指自动取消）与轻触震动反馈，并预留 `OverlaySink` 接口供 Phase 4 零改造挂载浮层。
-- [ ] 真机全面屏手势实测微调触发边距/角度阈值（安装 Phase 3 CI 包后按实测手感调优）。
+- [x] 在 `com.android.systemui` 侧通过内置 `InputMonitorCompat` 建立双通道监听（主通道 `hyperdusk-icon-pulldown-pip-resize` 自动获得 `DO_NOT_PILFER` 抗 HyperOS `GestureStub` 极边缘穿透 + 辅助 `pilfer` 通道）。
+- [x] 落地 `SystemUiHomeGuard`（适配双屏 `displayId=0` 主屏焦点守卫 + 锁屏守卫 + 动态开关守卫）。
+- [x] 落地 `EdgePullDownStateMachine` 并放宽厚手机壳人机工学阈值（边距 `36dp`、高度 `30%–92%`、上滑阈值 `22dp`、角度比 `1.25`、多指自动取消）。
+- [x] 真机 ADB 4 项自动化验收全绿（极右 `x=1205`、极左 `x=15`、横滑返回放行、屏幕中央放行）。
 
 ---
 
-## Phase 4：镜像收敛浮层与大小文件夹/文件夹内全场景交互
+## Phase 4：镜像收敛浮层与大小文件夹/文件夹内全场景交互（核心落地）
 
-- [ ] **桌面数据加载与缓存**：
-  - 通过 `LauncherProvider`（`content://com.miui.home.launcher.settings/screens` 与 `/favorites`）构建按 `screenId` 与 `folderId` 分组的轻量内存索引，监听 `ContentObserver` 自动刷新；
-  - 复用 `LauncherApps` / `PackageManager` 异步缓存应用图标 `Drawable` 与标签，过滤小组件（`itemType=4/19/1003`）。
-- [ ] **全场景微缩条目建模与松手执行**：
-  - **主屏普通 App（`itemType=0/1/14`）** → `AppTarget`，松手直接通过 `LauncherApps` 启动；
-  - **主屏小文件夹（`itemType=2`，1×1）** → `FolderExpandTarget`，松手通过合成精确坐标点击（或原生触发）展开文件夹；
-  - **主屏大文件夹（`itemType=22` 2×2 / `itemType=52` 2×1）** → 直达格映射为具体 `AppTarget`（松手直开 App），超出容量上限（如 `2x2_9` > 9 个 App）时末格映射为 `FolderExpandTarget`（松手正常展开文件夹）；
-  - **原生已展开文件夹内（`openFolderId > 0`）** → 自动切换为当前 `openFolderId` 内的 App 列表，支持同样边缘上滑收敛与松手直开。
-- [ ] **自适应微缩网格与视觉动效**：
-  - 左侧触发靠左下聚合、右侧触发靠右下聚合，保持原桌面/文件夹相对顺序；
-  - 弹簧飞入/复位动画、连续选点命中判定、悬停图标微放大 + 焦点高亮 + 顶部应用名悬浮气泡 + 线性马达 Tick 震动反馈。
+- [x] **桌面数据加载与缓存（`LauncherLayoutRepository`）**：
+  - `SystemUI` 同进程直接查询 `LauncherProvider`（`screens` + `favorites`）并注册 `ContentObserver` 自动刷新；
+  - 后台单线程异步解码并 LRU 缓存应用图标 `Bitmap` 与标签，过滤小组件（`itemType=4/19/1003`）。
+- [x] **全场景微缩条目建模与松手执行**：
+  - 主屏普通 App（`itemType=0/1/14`）→ 松手直接启动；
+  - 主屏小文件夹（`itemType=2`，1×1）→ 2×2 迷你预览方块，松手在浮层内原地展开文件夹全部 App；
+  - 主屏大文件夹（`itemType=22` 2×2 / `itemType=52` 2×1）→ 直达子 App 格松手直开，超限末格渲染四点展开控件，松手原地展开文件夹全部 App；
+  - 多页桌面页码胶囊条（悬停切屏 + 记忆页码）。
+- [x] **120fps 单 Canvas 浮层与动效（`IconPullDownOverlayView` + `IconPullDownOverlayManager`）**：
+  - 左侧靠左下聚合、右侧靠右下聚合、自适应深浅色、弹簧进退场、悬停 1.32× 放大高亮、防拇指遮挡应用名气泡、切图标轻触震动反馈。
 
 ---
 

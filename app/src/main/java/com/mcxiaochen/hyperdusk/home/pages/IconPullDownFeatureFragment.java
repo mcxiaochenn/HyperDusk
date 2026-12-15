@@ -76,8 +76,8 @@ public class IconPullDownFeatureFragment extends BaseFeatureFragment {
         bindStatusCard(
             "功能状态",
             stateText,
-            "手势拦截",
-            "SystemUI 输入监听就绪"
+            "交互引擎",
+            "镜像浮层已就绪"
         );
     }
 }

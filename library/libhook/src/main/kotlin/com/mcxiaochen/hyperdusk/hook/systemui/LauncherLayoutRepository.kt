@@ -1,0 +1,387 @@
+package com.mcxiaochen.hyperdusk.hook.systemui
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.database.ContentObserver
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.util.LruCache
+import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
+import io.github.libxposed.api.XposedModule
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * `SystemUI` 同进程桌面布局数据与图标缓存仓库。
+ *
+ * 直接读取 `content://com.miui.home.launcher.settings/screens` 与 `/favorites`，
+ * 监听 `ContentObserver` 变更自动刷新，并通过后台单线程异步解码和缓存应用图标 `Bitmap`。
+ */
+internal class LauncherLayoutRepository(
+    private val module: XposedModule,
+    private val context: Context,
+) {
+
+    private val executor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "hyperdusk-launcher-repo").apply { isDaemon = true }
+    }
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val snapshotRef = AtomicReference(LauncherSnapshot.EMPTY)
+    private val dirty = AtomicBoolean(true)
+    private val loading = AtomicBoolean(false)
+    private val observerRegistered = AtomicBoolean(false)
+
+    private val iconCache = object : LruCache<String, Bitmap>(180) {
+        override fun sizeOf(key: String, value: Bitmap): Int = 1
+    }
+
+    @Volatile
+    private var onDataChanged: (() -> Unit)? = null
+
+    fun setOnDataChangedListener(listener: (() -> Unit)?) {
+        onDataChanged = listener
+    }
+
+    fun startAndWarmup() {
+        registerObserverOnce()
+        refreshAsync(force = true)
+    }
+
+    fun getSnapshot(): LauncherSnapshot {
+        val current = snapshotRef.get()
+        if (dirty.get() || current.pages.isEmpty()) {
+            refreshAsync(force = false)
+        }
+        return current
+    }
+
+    fun getCachedIcon(app: LauncherAppItem): Bitmap? {
+        iconCache.get(app.iconCacheKey)?.let { return it }
+        if (app.packageName.isNotEmpty()) {
+            iconCache.get(app.packageName)?.let { return it }
+        }
+        return null
+    }
+
+    fun refreshAsync(force: Boolean) {
+        if (!force && !dirty.get() && snapshotRef.get().pages.isNotEmpty()) return
+        if (!loading.compareAndSet(false, true)) return
+        executor.execute {
+            try {
+                val loaded = loadFromProvider()
+                snapshotRef.set(loaded)
+                dirty.set(false)
+                preloadIcons(loaded)
+                val totalSlots = loaded.pages.sumOf { it.slots.size }
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "icon_pulldown: launcher layout loaded (pages=${loaded.pages.size}, slots=$totalSlots, dock=${loaded.dockApps.size})",
+                )
+                mainHandler.post { onDataChanged?.invoke() }
+            } catch (t: Throwable) {
+                module.log(Log.WARN, TAG, "icon_pulldown: load launcher layout failed", t)
+            } finally {
+                loading.set(false)
+            }
+        }
+    }
+
+    private fun registerObserverOnce() {
+        if (!observerRegistered.compareAndSet(false, true)) return
+        try {
+            val observer = object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean) {
+                    dirty.set(true)
+                    refreshAsync(force = true)
+                }
+            }
+            context.contentResolver.registerContentObserver(URI_FAVORITES, true, observer)
+            context.contentResolver.registerContentObserver(URI_SCREENS, true, observer)
+        } catch (t: Throwable) {
+            module.log(Log.WARN, TAG, "icon_pulldown: register ContentObserver failed", t)
+        }
+    }
+
+    private fun loadFromProvider(): LauncherSnapshot {
+        val cr = context.contentResolver
+        val screenOrders = LinkedHashMap<Long, Int>()
+        cr.query(URI_SCREENS, null, null, null, "screenOrder ASC")?.use { c ->
+            val idIdx = c.getColumnIndex("_id")
+            val orderIdx = c.getColumnIndex("screenOrder")
+            while (c.moveToNext()) {
+                if (idIdx < 0) continue
+                val sid = c.getLong(idIdx)
+                val order = if (orderIdx >= 0) c.getInt(orderIdx) else screenOrders.size
+                screenOrders[sid] = order
+            }
+        }
+
+        data class RawRow(
+            val id: Long,
+            val itemType: Int,
+            val container: Long,
+            val screen: Long,
+            val cellX: Int,
+            val cellY: Int,
+            val spanX: Int,
+            val spanY: Int,
+            val title: String,
+            val intentUri: String,
+        )
+
+        val rows = ArrayList<RawRow>(256)
+        cr.query(URI_FAVORITES, null, null, null, null)?.use { c ->
+            val idIdx = c.getColumnIndex("_id")
+            val typeIdx = c.getColumnIndex("itemType")
+            val containerIdx = c.getColumnIndex("container")
+            val screenIdx = c.getColumnIndex("screen")
+            val xIdx = c.getColumnIndex("cellX")
+            val yIdx = c.getColumnIndex("cellY")
+            val sxIdx = c.getColumnIndex("spanX")
+            val syIdx = c.getColumnIndex("spanY")
+            val titleIdx = c.getColumnIndex("title")
+            val intentIdx = c.getColumnIndex("intent")
+            while (c.moveToNext()) {
+                if (idIdx < 0 || typeIdx < 0 || containerIdx < 0) continue
+                rows.add(
+                    RawRow(
+                        id = c.getLong(idIdx),
+                        itemType = c.getInt(typeIdx),
+                        container = c.getLong(containerIdx),
+                        screen = if (screenIdx >= 0) c.getLong(screenIdx) else -1L,
+                        cellX = if (xIdx >= 0) c.getInt(xIdx) else 0,
+                        cellY = if (yIdx >= 0) c.getInt(yIdx) else 0,
+                        spanX = if (sxIdx >= 0) c.getInt(sxIdx).coerceAtLeast(1) else 1,
+                        spanY = if (syIdx >= 0) c.getInt(syIdx).coerceAtLeast(1) else 1,
+                        title = if (titleIdx >= 0) (c.getString(titleIdx) ?: "") else "",
+                        intentUri = if (intentIdx >= 0) (c.getString(intentIdx) ?: "") else "",
+                    ),
+                )
+            }
+        }
+
+        // 按文件夹 container (>0) 归组子 App，按 cellY -> cellX 排序
+        val folderChildrenMap = HashMap<Long, MutableList<LauncherAppItem>>()
+        val dockApps = ArrayList<LauncherAppItem>()
+
+        for (r in rows) {
+            if (!isAppItemType(r.itemType)) continue
+            val app = toAppItem(r.id, r.title, r.intentUri, r.cellX, r.cellY, r.container) ?: continue
+            when {
+                r.container > 0L -> folderChildrenMap.getOrPut(r.container) { ArrayList() }.add(app)
+                r.container == CONTAINER_HOTSEAT -> dockApps.add(app)
+            }
+        }
+        folderChildrenMap.values.forEach { list ->
+            list.sortWith(compareBy<LauncherAppItem> { it.cellY }.thenBy { it.cellX })
+        }
+        dockApps.sortBy { it.cellX }
+
+        val screenSlots = HashMap<Long, MutableList<LauncherSlot>>()
+        for (r in rows) {
+            if (r.container != CONTAINER_DESKTOP) continue
+            val slot: LauncherSlot? = when {
+                isAppItemType(r.itemType) -> {
+                    toAppItem(r.id, r.title, r.intentUri, r.cellX, r.cellY, r.container)
+                        ?.let { LauncherSlot.AppSlot(it) }
+                }
+                r.itemType == ITEM_TYPE_SMALL_FOLDER -> {
+                    val children = folderChildrenMap[r.id].orEmpty()
+                    if (children.isEmpty()) null else LauncherSlot.SmallFolderSlot(
+                        id = r.id,
+                        title = resolveFolderTitle(r.title),
+                        cellX = r.cellX,
+                        cellY = r.cellY,
+                        children = children,
+                    )
+                }
+                r.itemType == ITEM_TYPE_BIG_FOLDER_2X2 || r.itemType == ITEM_TYPE_BIG_FOLDER_2X1 -> {
+                    val children = folderChildrenMap[r.id].orEmpty()
+                    if (children.isEmpty()) null else LauncherSlot.BigFolderSlot(
+                        id = r.id,
+                        title = resolveFolderTitle(r.title),
+                        cellX = r.cellX,
+                        cellY = r.cellY,
+                        spanX = r.spanX.coerceAtLeast(2),
+                        spanY = if (r.itemType == ITEM_TYPE_BIG_FOLDER_2X2) r.spanY.coerceAtLeast(2) else 1,
+                        children = children,
+                    )
+                }
+                else -> null // 过滤小组件（itemType=4/19/1003）
+            }
+            if (slot != null) {
+                screenSlots.getOrPut(r.screen) { ArrayList() }.add(slot)
+            }
+        }
+
+        val orderedScreenIds = if (screenOrders.isNotEmpty()) {
+            screenOrders.entries.sortedBy { it.value }.map { it.key }
+        } else {
+            screenSlots.keys.sorted()
+        }
+
+        val pages = orderedScreenIds.mapIndexedNotNull { idx, sid ->
+            val slots = screenSlots[sid].orEmpty()
+                .sortedWith(compareBy<LauncherSlot> { it.cellY }.thenBy { it.cellX })
+            if (slots.isEmpty()) return@mapIndexedNotNull null
+            val maxCol = slots.maxOf { it.cellX + it.spanX }.coerceAtLeast(4)
+            val maxRow = slots.maxOf { it.cellY + it.spanY }.coerceAtLeast(6)
+            LauncherScreenPage(
+                screenId = sid,
+                screenOrder = screenOrders[sid] ?: idx,
+                cols = maxCol,
+                rows = maxRow,
+                slots = slots,
+            )
+        }
+
+        return LauncherSnapshot(
+            pages = pages,
+            dockApps = dockApps,
+            loadedAtMs = SystemClock.uptimeMillis(),
+        )
+    }
+
+    private fun toAppItem(
+        id: Long,
+        rawTitle: String,
+        intentUri: String,
+        cellX: Int,
+        cellY: Int,
+        container: Long,
+    ): LauncherAppItem? {
+        if (intentUri.isBlank()) return null
+        val pkg = extractPackageName(intentUri)
+        if (pkg.isBlank()) return null
+        val title = rawTitle.ifBlank { resolveAppLabel(pkg) }
+        return LauncherAppItem(
+            id = id,
+            title = title,
+            packageName = pkg,
+            intentUri = intentUri,
+            cellX = cellX,
+            cellY = cellY,
+            container = container,
+        )
+    }
+
+    private fun extractPackageName(intentUri: String): String = try {
+        val intent = Intent.parseUri(intentUri, 0)
+        intent.component?.packageName ?: intent.`package` ?: ""
+    } catch (_: Throwable) {
+        ""
+    }
+
+    private fun resolveAppLabel(pkg: String): String = try {
+        val pm = context.packageManager
+        val appInfo = pm.getApplicationInfo(pkg, 0)
+        pm.getApplicationLabel(appInfo).toString()
+    } catch (_: Throwable) {
+        pkg
+    }
+
+    private fun resolveFolderTitle(raw: String): String {
+        if (raw.isBlank()) return "文件夹"
+        if (raw.startsWith("com.miui.home:string/")) {
+            val resName = raw.removePrefix("com.miui.home:string/")
+            try {
+                val homeRes = context.packageManager.getResourcesForApplication(HyperDuskKeys.PKG_HOME)
+                val resId = homeRes.getIdentifier(resName, "string", HyperDuskKeys.PKG_HOME)
+                if (resId != 0) return homeRes.getString(resId)
+            } catch (_: Throwable) {
+                // fall through
+            }
+            return when {
+                resName.contains("tools") -> "实用工具"
+                resName.contains("game") -> "游戏"
+                resName.contains("hot") -> "热门应用"
+                resName.contains("security") -> "安全"
+                else -> "文件夹"
+            }
+        }
+        return raw
+    }
+
+    private fun preloadIcons(snapshot: LauncherSnapshot) {
+        val pm = context.packageManager
+        val allApps = LinkedHashMap<String, LauncherAppItem>()
+        for (page in snapshot.pages) {
+            for (slot in page.slots) {
+                when (slot) {
+                    is LauncherSlot.AppSlot -> allApps[slot.app.iconCacheKey] = slot.app
+                    is LauncherSlot.SmallFolderSlot -> slot.children.forEach { allApps[it.iconCacheKey] = it }
+                    is LauncherSlot.BigFolderSlot -> slot.children.forEach { allApps[it.iconCacheKey] = it }
+                }
+            }
+        }
+        snapshot.dockApps.forEach { allApps[it.iconCacheKey] = it }
+
+        for (app in allApps.values) {
+            if (iconCache.get(app.iconCacheKey) != null) continue
+            val bmp = loadIconBitmap(pm, app)
+            if (bmp != null) {
+                iconCache.put(app.iconCacheKey, bmp)
+                if (iconCache.get(app.packageName) == null) {
+                    iconCache.put(app.packageName, bmp)
+                }
+            }
+        }
+    }
+
+    private fun loadIconBitmap(pm: PackageManager, app: LauncherAppItem): Bitmap? {
+        val drawable: Drawable = try {
+            val intent = Intent.parseUri(app.intentUri, 0)
+            val component = intent.component
+            if (component != null) {
+                pm.getActivityIcon(component)
+            } else {
+                pm.getApplicationIcon(app.packageName)
+            }
+        } catch (_: Throwable) {
+            try {
+                pm.getApplicationIcon(app.packageName)
+            } catch (_: Throwable) {
+                return null
+            }
+        }
+        return drawableToBitmap(drawable, ICON_CACHE_PX)
+    }
+
+    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        return bmp
+    }
+
+    private fun isAppItemType(itemType: Int): Boolean =
+        itemType == ITEM_TYPE_APP || itemType == ITEM_TYPE_SHORTCUT || itemType == ITEM_TYPE_DEEP_SHORTCUT
+
+    private companion object {
+        const val TAG = HyperDuskKeys.TAG
+        val URI_SCREENS: Uri = Uri.parse("content://com.miui.home.launcher.settings/screens")
+        val URI_FAVORITES: Uri = Uri.parse("content://com.miui.home.launcher.settings/favorites")
+
+        const val CONTAINER_DESKTOP = -100L
+        const val CONTAINER_HOTSEAT = -101L
+
+        const val ITEM_TYPE_APP = 0
+        const val ITEM_TYPE_SHORTCUT = 1
+        const val ITEM_TYPE_SMALL_FOLDER = 2
+        const val ITEM_TYPE_DEEP_SHORTCUT = 14
+        const val ITEM_TYPE_BIG_FOLDER_2X2 = 22
+        const val ITEM_TYPE_BIG_FOLDER_2X1 = 52
+
+        const val ICON_CACHE_PX = 96
+    }
+}

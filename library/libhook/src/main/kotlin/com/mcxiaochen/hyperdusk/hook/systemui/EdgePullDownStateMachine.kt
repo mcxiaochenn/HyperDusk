@@ -148,11 +148,12 @@ internal class EdgePullDownStateMachine(
     }
 
     private companion object {
-        const val EDGE_WIDTH_DP = 24f
-        const val MIN_Y_RATIO = 0.35f
-        const val MAX_Y_RATIO = 0.90f
-        const val HORIZONTAL_ABORT_DP = 14f
-        const val TRIGGER_UP_DP = 28f
-        const val VERTICAL_DOMINANCE_RATIO = 1.6f
+        // 放宽至 36dp 与 1.25 角度比，适配厚手机壳与自然拇指弧线上滑
+        const val EDGE_WIDTH_DP = 36f
+        const val MIN_Y_RATIO = 0.30f
+        const val MAX_Y_RATIO = 0.92f
+        const val HORIZONTAL_ABORT_DP = 18f
+        const val TRIGGER_UP_DP = 22f
+        const val VERTICAL_DOMINANCE_RATIO = 1.25f
     }
 }
