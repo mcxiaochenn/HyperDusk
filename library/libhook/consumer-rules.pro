@@ -2,7 +2,7 @@
     *;
 }
 
--keep class com.mcxiaochen.hyperdusk.hook.systemui.IconPullDownInputController {
+-keep class com.mcxiaochen.hyperdusk.hook.systemui.** {
     *;
 }
 

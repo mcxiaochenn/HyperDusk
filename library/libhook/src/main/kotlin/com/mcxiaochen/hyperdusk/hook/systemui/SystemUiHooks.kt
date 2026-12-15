@@ -47,6 +47,11 @@ internal object SystemUiHooks {
                         val controller = IconPullDownInputController(module, app, classLoader)
                         if (controller.start()) {
                             inputController = controller
+                            module.log(
+                                Log.INFO,
+                                TAG,
+                                "systemui icon pull-down retained (active=${inputController != null})",
+                            )
                         }
                     } catch (t: Throwable) {
                         module.log(Log.ERROR, TAG, "systemui icon pull-down init failed", t)
