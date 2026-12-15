@@ -43,9 +43,10 @@ internal class IconPullDownInputController(
     var overlaySink: OverlaySink? = null
 
     private val started = AtomicBoolean(false)
-    private val homeGuard = SystemUiHomeGuard(context)
+    private val homeGuard = SystemUiHomeGuard(module, context)
     private val vibrator: Vibrator? = context.getSystemService(Vibrator::class.java)
 
+    // 强引用保持（consumer-rules.pro 同步 -keep），防止 R8 消除只写字段导致 InputEventReceiver 被 GC 回收关闭通道
     @Volatile
     private var inputMonitorCompat: Any? = null
 
@@ -54,6 +55,9 @@ internal class IconPullDownInputController(
 
     @Volatile
     private var pilferMethod: Method? = null
+
+    @Volatile
+    private var listenerProxyRef: Any? = null
 
     @Volatile
     private var receiverRef: Any? = null
@@ -140,11 +144,15 @@ internal class IconPullDownInputController(
                 null
             }
 
-            receiverRef = getReceiver.invoke(compat, Looper.getMainLooper(), Choreographer.getInstance(), proxy)
+            listenerProxyRef = proxy
+            val receiver = getReceiver.invoke(compat, Looper.getMainLooper(), Choreographer.getInstance(), proxy)
+            receiverRef = receiver
             module.log(
                 Log.INFO,
                 TAG,
-                "icon_pulldown: SystemUI InputMonitor started (pilferReady=${pilferMethod != null})",
+                "icon_pulldown: SystemUI InputMonitor started (pilferReady=${pilferMethod != null}, " +
+                    "compat=${inputMonitorCompat != null}, receiver=${receiverRef != null}, " +
+                    "proxy=${listenerProxyRef != null})",
             )
             true
         } catch (t: Throwable) {
