@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 18:06:20",
+  "updatedAt": "2026-12-15 18:13:46",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.71",
-      "versionCode": 71,
-      "gitHash": "5fd98db",
-      "buildTime": "2026-12-15 18:06:20",
-      "fileName": "HyperDusk-0.1.3-c71-5fd98db-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c71-5fd98db-release.apk",
-      "sha256": "3ab347a442f92f7ec8d2e44582758b8ea0cdd7eb64d70053be1c6461e5dd8561",
-      "sizeBytes": 3372764,
-      "changelog": "fix(shell): use killall/pkill to restart persistent com.android.systemui",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/5fd98dbcbf1b677f63bb2a2030fb9259e40714e3"
+      "versionName": "0.1.3-dev.72",
+      "versionCode": 72,
+      "gitHash": "1e3594b",
+      "buildTime": "2026-12-15 18:13:46",
+      "fileName": "HyperDusk-0.1.3-c72-1e3594b-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c72-1e3594b-release.apk",
+      "sha256": "b37dbdbded5c4f59f047b54718c6d73547bc14af83ca45ab2a87d453fc739296",
+      "sizeBytes": 3372784,
+      "changelog": "fix(systemui): keep InputEventReceiver refs from R8 GC and fix dual-display home guard",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/1e3594b6135fc154c3a53f10b531f3018cf2116e"
     },
     "stable": {
       "versionName": "0.1.3",
