@@ -2,6 +2,7 @@ package com.mcxiaochen.hyperdusk.hook.core
 
 import android.util.Log
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
+import com.mcxiaochen.hyperdusk.hook.home.HomeHooks
 import com.mcxiaochen.hyperdusk.hook.securitycore.SecurityCoreHooks
 import com.mcxiaochen.hyperdusk.hook.thememanager.ThemeManagerHooks
 import io.github.libxposed.api.XposedModule
@@ -32,6 +33,10 @@ internal object AppProcessHooks {
 
     fun installThemeManager(module: XposedModule, classLoader: ClassLoader) {
         ThemeManagerHooks.install(module, classLoader)
+    }
+
+    fun installHome(module: XposedModule, classLoader: ClassLoader) {
+        HomeHooks.install(module, classLoader)
     }
 
     private fun installInjectionSmokeHook(

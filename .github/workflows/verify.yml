@@ -36,7 +36,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Require GitHub Packages credentials
         shell: bash
@@ -120,7 +120,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected_scope="$(printf 'system\ncom.android.settings\ncom.android.systemui\ncom.miui.securitycore\ncom.android.thememanager')"
+          expected_scope="$(printf 'system\ncom.android.settings\ncom.android.systemui\ncom.miui.securitycore\ncom.android.thememanager\ncom.miui.home')"
+          expected_native_libs="$(printf 'lib/arm64-v8a/libhyperdusk_home_probe.so')"
           audit() {
             local apk="$1" label="$2"
             echo "== auditing $label: $apk =="
@@ -130,9 +131,12 @@ jobs:
             local scope
             scope="$(unzip -p "$apk" META-INF/xposed/scope.list | tr -d '\r')"
             [ "$scope" = "$expected_scope" ] || { echo "::error::scope.list mismatch" >&2; printf '%s\n' "$scope" >&2; exit 1; }
-            if unzip -Z1 "$apk" | grep -E '^lib/|assets/flutter_assets'; then
-              echo "::error::Flutter/native leftovers found" >&2; exit 1
+            if unzip -Z1 "$apk" | grep -E '^assets/flutter_assets'; then
+              echo "::error::Flutter asset leftovers found" >&2; exit 1
             fi
+            local native_libs
+            native_libs="$(unzip -Z1 "$apk" | grep -E '^lib/' | sort)"
+            [ "$native_libs" = "$expected_native_libs" ] || { echo "::error::unexpected native libs in apk" >&2; printf '%s\n' "$native_libs" >&2; exit 1; }
             if unzip -p "$apk" 'classes*.dex' | strings | grep -E 'com\.sevtinge\.hyperceiler'; then
               echo "::error::upstream package name leaked" >&2; exit 1
             fi

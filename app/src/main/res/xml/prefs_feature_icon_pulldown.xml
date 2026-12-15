@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="功能开关">
+        <SwitchPreference
+            android:defaultValue="false"
+            android:key="feature.icon_pulldown.enabled"
+            android:summary="从屏幕左右中下部边缘贴边上滑收敛图标，单手滑动松手直开"
+            android:title="启用「图标下沉手势」" />
+    </PreferenceCategory>
+
+    <com.mcxiaochen.hyperdusk.prefs.LayoutPreference
+        android:enabled="false"
+        android:key="pref_status_card"
+        android:layout="@layout/preference_feature_status_card"
+        android:selectable="false" />
+
+    <PreferenceCategory android:title="显示与联动">
+        <SwitchPreference
+            android:defaultValue="true"
+            android:dependency="feature.icon_pulldown.enabled"
+            android:key="feature.icon_pulldown.haptic"
+            android:summary="滑动切换悬停图标时提供轻触震动反馈"
+            android:title="震动反馈" />
+
+        <SwitchPreference
+            android:defaultValue="true"
+            android:dependency="feature.icon_pulldown.enabled"
+            android:key="feature.icon_pulldown.label_bubble"
+            android:summary="悬停选中微缩图标时在上方显示应用名称"
+            android:title="悬停应用名气泡" />
+
+        <SwitchPreference
+            android:defaultValue="false"
+            android:dependency="feature.icon_pulldown.enabled"
+            android:key="feature.icon_pulldown.include_dock"
+            android:summary="将底部常驻 Dock 栏图标一并纳入收敛列表"
+            android:title="包含底部 Dock 栏" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="操作">
+        <Preference
+            android:key="pref_restart_home"
+            android:summary="强制停止并重启系统桌面以加载最新作用域配置"
+            android:title="重启系统桌面" />
+    </PreferenceCategory>
+
+    <com.mcxiaochen.hyperdusk.prefs.NotePreference
+        android:key="pref_feature_notes"
+        android:summary="• 作用域要求：需在框架中勾选「系统框架」「系统界面」与「系统桌面」。&#10;• 研发进度：当前为 Phase 1 工程底座与配置框架，手势交互与 Native 状态同步将在后续阶段接入。"
+        android:title="生效说明" />
+</PreferenceScreen>

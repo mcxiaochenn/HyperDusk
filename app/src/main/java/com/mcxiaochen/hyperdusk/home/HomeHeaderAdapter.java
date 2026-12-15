@@ -40,7 +40,11 @@ public class HomeHeaderAdapter extends HeaderAdapter {
         if (header.id == R.id.system_framework) {
             text = activeCount(HyperDuskKeys.FEATURE_VOLUME_UP_DOUBLE_CLICK, HyperDuskKeys.FEATURE_BACK_TAP_TORCH) + "/2 已开启";
         } else if (header.id == R.id.various_theme) {
-            text = PrefsBridge.getBoolean(HyperDuskKeys.FEATURE_THEME_IMPORT, true) ? "已开启" : "已关闭";
+            boolean moduleEnabled = PrefsBridge.getBoolean(HyperDuskKeys.PREF_MODULE_ENABLED, true);
+            text = (moduleEnabled && PrefsBridge.getBoolean(HyperDuskKeys.FEATURE_THEME_IMPORT, true)) ? "已开启" : "已关闭";
+        } else if (header.id == R.id.system_home) {
+            boolean moduleEnabled = PrefsBridge.getBoolean(HyperDuskKeys.PREF_MODULE_ENABLED, true);
+            text = (moduleEnabled && PrefsBridge.getBoolean(HyperDuskKeys.FEATURE_ICON_PULLDOWN, false)) ? "已开启" : "已关闭";
         }
         if (text == null) {
             value.setVisibility(View.GONE);

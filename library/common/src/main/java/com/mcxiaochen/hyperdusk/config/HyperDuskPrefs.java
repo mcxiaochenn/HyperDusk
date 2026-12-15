@@ -62,7 +62,7 @@ public final class HyperDuskPrefs {
 
     /** 判定子功能是否激活：必须总开关与子开关同时为 true。 */
     public static boolean isFeatureEnabled(String featureKey) {
-        return isModuleEnabled() && getBoolean(featureKey, true);
+        return isModuleEnabled() && getBoolean(featureKey, HyperDuskKeys.defaultFeatureEnabled(featureKey));
     }
 
     private HyperDuskPrefs() {

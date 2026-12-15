@@ -16,4 +16,11 @@
         android:id="@+id/various_theme"
         android:summary="com.android.thememanager"
         android:title="主题商店" />
+
+    <header
+        android:fragment="com.mcxiaochen.hyperdusk.home.pages.HomeCategoryPageFragment"
+        android:icon="@drawable/ic_default"
+        android:id="@+id/system_home"
+        android:summary="com.miui.home"
+        android:title="系统桌面" />
 </preference-headers>

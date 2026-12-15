@@ -50,6 +50,17 @@ public final class ScopeRestartDialog {
             .show();
     }
 
+    public static void showSingleScopeConfirm(@NonNull Context context, @NonNull String scope) {
+        String title = scopeTitle(scope);
+        new AlertDialog.Builder(context)
+            .setTitle("重启" + title)
+            .setMessage("将强制停止并重启 " + title + "（" + scope + "）以加载最新配置。")
+            .setPositiveButton("确定", (dialog, which) ->
+                restartScopes(context, java.util.Collections.singletonList(scope)))
+            .setNegativeButton("取消", null)
+            .show();
+    }
+
     private static void restartScopes(@NonNull Context context, @NonNull List<String> scopes) {
         Context appContext = context.getApplicationContext();
         Activity activity = findActivity(context);
@@ -86,6 +97,8 @@ public final class ScopeRestartDialog {
                 return "安全核心（快捷手势宿主）";
             case HyperDuskKeys.PKG_THEMEMANAGER:
                 return "主题商店";
+            case HyperDuskKeys.PKG_HOME:
+                return "系统桌面";
             default:
                 return scope;
         }

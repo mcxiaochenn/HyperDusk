@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This file is part of HyperDusk. Licensed under AGPL-3.0. -->
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="单手交互">
+        <Preference
+            android:fragment="com.mcxiaochen.hyperdusk.home.pages.IconPullDownFeatureFragment"
+            android:key="pref_icon_pulldown_entry"
+            android:summary="屏幕左/右边缘贴边上滑收敛桌面与文件夹图标，单手滑动松手直开"
+            android:title="图标下沉手势" />
+    </PreferenceCategory>
+</PreferenceScreen>

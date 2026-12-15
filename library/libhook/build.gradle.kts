@@ -6,10 +6,26 @@ android {
     namespace = "com.mcxiaochen.hyperdusk.libhook"
     compileSdk = 37
     compileSdkMinor = 0
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         minSdk = 37
         buildConfigField("String", "APP_MODULE_ID", "\"com.mcxiaochen.hyperdusk\"")
+        consumerProguardFiles("consumer-rules.pro")
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++20"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
     }
 
     buildFeatures {
