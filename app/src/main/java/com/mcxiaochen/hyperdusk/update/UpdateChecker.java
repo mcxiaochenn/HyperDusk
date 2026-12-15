@@ -106,7 +106,7 @@ public final class UpdateChecker {
             UpdateInfo stableInfo = stableEntry != null ? parseManifestEntry(baseUrl, mirror, UpdateConfig.CHANNEL_STABLE, stableEntry) : null;
             UpdateInfo chosen = chooseBetaOrNewerStable(betaInfo, stableInfo);
             if (chosen == null) {
-                throw new IOException("当前渠道暂未索引到预览版或稳定版安装包，请先发布 Release 或切换为「开发版（CI）」");
+                throw new IOException("当前渠道暂未索引到预览版（Beta）安装包，请等待首个 Beta Pre-Release 发布，或切换为「稳定版 / 开发版（CI）」");
             }
             return chosen;
         }
@@ -196,7 +196,7 @@ public final class UpdateChecker {
 
         UpdateInfo chosen = chooseBetaOrNewerStable(latestBeta, latestStable);
         if (chosen == null) {
-            throw new IOException("GitHub Releases 暂未发布预览版或稳定版安装包");
+            throw new IOException("GitHub Releases 暂未发布预览版（Beta）安装包，请等待首个 Pre-Release 发布，或切换为「稳定版 / 开发版（CI）」");
         }
         return chosen;
     }
@@ -204,10 +204,14 @@ public final class UpdateChecker {
     @Nullable
     private static UpdateInfo chooseBetaOrNewerStable(@Nullable UpdateInfo betaInfo,
                                                       @Nullable UpdateInfo stableInfo) {
-        if (betaInfo != null && stableInfo != null) {
-            return UpdateInfo.compareRemote(stableInfo, betaInfo) > 0 ? stableInfo : betaInfo;
+        // 尚无任何预览版发布时，严禁静默降级回退到历史旧稳定版
+        if (betaInfo == null) {
+            return null;
         }
-        return betaInfo != null ? betaInfo : stableInfo;
+        if (stableInfo != null && UpdateInfo.compareRemote(stableInfo, betaInfo) > 0) {
+            return stableInfo.asGraduatedFromBeta();
+        }
+        return betaInfo;
     }
 
     @Nullable

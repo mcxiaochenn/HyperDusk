@@ -30,6 +30,7 @@ public final class UpdateInfo {
     public final String sha256;
     public final long sizeBytes;
     public final String releasePageUrl;
+    public final boolean graduatedFromBeta;
 
     public UpdateInfo(
         @NonNull String channel,
@@ -45,6 +46,38 @@ public final class UpdateInfo {
         long sizeBytes,
         @Nullable String releasePageUrl
     ) {
+        this(
+            channel,
+            mirror,
+            versionName,
+            versionCode,
+            gitHash,
+            buildTime,
+            changelog,
+            downloadUrl,
+            fileName,
+            sha256,
+            sizeBytes,
+            releasePageUrl,
+            false
+        );
+    }
+
+    public UpdateInfo(
+        @NonNull String channel,
+        @NonNull String mirror,
+        @NonNull String versionName,
+        int versionCode,
+        @NonNull String gitHash,
+        @NonNull String buildTime,
+        @NonNull String changelog,
+        @NonNull String downloadUrl,
+        @NonNull String fileName,
+        @Nullable String sha256,
+        long sizeBytes,
+        @Nullable String releasePageUrl,
+        boolean graduatedFromBeta
+    ) {
         this.channel = channel;
         this.mirror = mirror;
         this.versionName = versionName;
@@ -57,6 +90,26 @@ public final class UpdateInfo {
         this.sha256 = sha256 == null ? "" : sha256.trim().toLowerCase(Locale.ROOT);
         this.sizeBytes = sizeBytes;
         this.releasePageUrl = releasePageUrl == null ? "" : releasePageUrl.trim();
+        this.graduatedFromBeta = graduatedFromBeta;
+    }
+
+    @NonNull
+    public UpdateInfo asGraduatedFromBeta() {
+        return new UpdateInfo(
+            channel,
+            mirror,
+            versionName,
+            versionCode,
+            gitHash,
+            buildTime,
+            changelog,
+            downloadUrl,
+            fileName,
+            sha256,
+            sizeBytes,
+            releasePageUrl,
+            true
+        );
     }
 
     public boolean isChannelSwitch(@NonNull String localBuiltChannel) {

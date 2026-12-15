@@ -83,8 +83,11 @@ public final class UpdateDialogHelper {
             .append(" [").append(UpdateConfig.getChannelShortLabel(localBuiltChannel)).append("]")
             .append(" (#").append(BuildConfig.VERSION_CODE).append(" · ").append(BuildConfig.GIT_HASH).append(")\n");
         msg.append("远端版本：").append(info.formatDisplayVersion()).append('\n');
+        String remoteChannelLabel = info.graduatedFromBeta
+            ? UpdateConfig.getChannelLabel(info.channel) + "（由预览版自动毕业）"
+            : UpdateConfig.getChannelLabel(info.channel);
         msg.append("远端通道 / 渠道：")
-            .append(UpdateConfig.getChannelLabel(info.channel))
+            .append(remoteChannelLabel)
             .append(" / ")
             .append(UpdateConfig.getMirrorLabel(info.mirror));
         if (info.sizeBytes > 0) {
@@ -92,6 +95,9 @@ public final class UpdateDialogHelper {
         }
         if (!TextUtils.isEmpty(info.buildTime)) {
             msg.append("\n发布时间：").append(info.buildTime);
+        }
+        if (info.graduatedFromBeta) {
+            msg.append("\n\n说明：当前预览版周期已毕业为更新的正式版；你的更新通道仍保持「预览版（Beta）」，后续发布新 Beta 时将继续自动跟进。");
         }
         if (hasUpdate && downgrade) {
             msg.append("\n\n提示：目标版本低于当前构建号，有 Root 权限将通过 pm install -r -d 无损降级覆盖；无 Root 需先卸载后再安装。");
@@ -101,10 +107,18 @@ public final class UpdateDialogHelper {
         }
 
         if (hasUpdate) {
-            String title = channelSwitch
-                ? "切换到" + UpdateConfig.getChannelLabel(info.channel)
-                : "发现新版本";
-            String positiveLabel = channelSwitch ? "下载并切换" : "下载并更新";
+            String title;
+            String positiveLabel;
+            if (info.graduatedFromBeta) {
+                title = "发现已毕业的正式版";
+                positiveLabel = "下载并更新";
+            } else if (channelSwitch) {
+                title = "切换到" + UpdateConfig.getChannelLabel(info.channel);
+                positiveLabel = "下载并切换";
+            } else {
+                title = "发现新版本";
+                positiveLabel = "下载并更新";
+            }
             new AlertDialog.Builder(activity)
                 .setTitle(title)
                 .setMessage(msg.toString())

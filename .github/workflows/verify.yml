@@ -234,6 +234,15 @@ jobs:
           IS_PRERELEASE="$is_prerelease" \
           node -e '
             const fs = require("fs");
+            const tagNotesRaw = (process.env.TAG_NOTES || "").trim();
+            const extractManifestChangelog = (notes, fallback) => {
+              if (!notes) return fallback;
+              const enIdx = notes.search(/^##\s+Release Notes/mi);
+              let cnPart = enIdx >= 0 ? notes.slice(0, enIdx) : notes;
+              cnPart = cnPart.replace(/^##\s+中文更新日志\s*/i, "").trim();
+              if (!cnPart) return fallback;
+              return cnPart.length > 1600 ? cnPart.slice(0, 1600).trimEnd() + "\n..." : cnPart;
+            };
             const meta = {
               channel: process.env.HYPERDUSK_CHANNEL || "ci",
               prerelease: process.env.IS_PRERELEASE === "true",
@@ -244,7 +253,7 @@ jobs:
               sourceFileName: process.env.APK_FILE,
               sha256: process.env.SHA256,
               sizeBytes: Number(process.env.SIZE_BYTES),
-              changelog: process.env.COMMIT_MSG,
+              changelog: extractManifestChangelog(tagNotesRaw, process.env.COMMIT_MSG),
               releasePageUrl: process.env.RELEASE_PAGE_URL
             };
             fs.writeFileSync("app/build/outputs/apk/release/build-meta.json", JSON.stringify(meta, null, 2) + "\n");
