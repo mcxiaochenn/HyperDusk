@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 17:59:46",
+  "updatedAt": "2026-12-15 18:06:20",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.70",
-      "versionCode": 70,
-      "gitHash": "3ee11eb",
-      "buildTime": "2026-12-15 17:59:46",
-      "fileName": "HyperDusk-0.1.3-c70-3ee11eb-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c70-3ee11eb-release.apk",
-      "sha256": "0567eec981dfbdfe6608860e796b4368fc0e8eabdfb22a8757db82ab2b808aec",
-      "sizeBytes": 3372747,
-      "changelog": "feat(systemui): Phase 3 edge pull-down gesture interceptor and anti-conflict state machine",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/3ee11ebde7f8cc07ad54461a58e56361502429b9"
+      "versionName": "0.1.3-dev.71",
+      "versionCode": 71,
+      "gitHash": "5fd98db",
+      "buildTime": "2026-12-15 18:06:20",
+      "fileName": "HyperDusk-0.1.3-c71-5fd98db-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c71-5fd98db-release.apk",
+      "sha256": "3ab347a442f92f7ec8d2e44582758b8ea0cdd7eb64d70053be1c6461e5dd8561",
+      "sizeBytes": 3372764,
+      "changelog": "fix(shell): use killall/pkill to restart persistent com.android.systemui",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/5fd98dbcbf1b677f63bb2a2030fb9259e40714e3"
     },
     "stable": {
       "versionName": "0.1.3",
