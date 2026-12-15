@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 15:28:14",
+  "updatedAt": "2026-12-15 17:17:20",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.67",
-      "versionCode": 67,
-      "gitHash": "940eb64",
-      "buildTime": "2026-12-15 15:28:14",
-      "fileName": "HyperDusk-0.1.3-c67-940eb64-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c67-940eb64-release.apk",
-      "sha256": "0ad28184051ecac58cecd11739e5015607986e5b0a513267a391d2a45004c08a",
-      "sizeBytes": 2865574,
-      "changelog": "revert: remove OPPO headset adaptation",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/940eb646fb81ee864051b4484cee8521daf7e769"
+      "versionName": "0.1.3-dev.68",
+      "versionCode": 68,
+      "gitHash": "e6b89ff",
+      "buildTime": "2026-12-15 17:17:20",
+      "fileName": "HyperDusk-0.1.3-c68-e6b89ff-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c68-e6b89ff-release.apk",
+      "sha256": "f224f24f46a58304739b46de597359e5fe85c0197cabb490a68cc982db5a1bc2",
+      "sizeBytes": 2898304,
+      "changelog": "feat(home): Phase 1 scaffold for icon pull-down gesture, NDK probe, and 3-tier UI",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/e6b89ff20765bd4de09339da5bd84db97758adf5"
     },
     "stable": {
       "versionName": "0.1.3",
