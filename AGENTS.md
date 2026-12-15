@@ -7,7 +7,7 @@
 HyperDusk 的功能导航严格采用**三级树形结构**，禁止跨级扁平平铺或把二级具体功能直接暴露在主页：
 
 1. **一级主页**（`app/src/main/res/xml/settings_header.xml` + `HomePageFragment` + `HomeHeaderAdapter`）：
-   - 仅存放模块级分类入口（例如「系统设置」「主题商店/主题壁纸」「魔改向」），所有一级入口置于同一分组卡片内，禁止插入破坏整体卡片感的多余分组 `<header android:title="..." />`。
+   - 仅存放模块级分类入口（例如「系统设置」「主题商店」），所有一级入口置于同一分组卡片内，禁止插入破坏整体卡片感的多余分组 `<header android:title="..." />`。
    - 每个一级入口必须指向一个继承自 `CategoryPageFragment` 的二级页面，并在 `HomeHeaderAdapter` 右侧展示 `已开启/总数 已开启` 或 `已开启/已关闭`。
    - 新增自定义标题入口 ID 时，必须在 `HeaderAdapter#setIconAndTitle` 保护原始标题不被目标包名应用名称覆盖。
 2. **二级分类页**（`CategoryPageFragment` + `app/src/main/res/xml/prefs_<category>.xml`）：
@@ -34,14 +34,14 @@ HyperDusk 的功能导航严格采用**三级树形结构**，禁止跨级扁平
 
 ## 3. 默认开关、隐私与 Hook 稳定性规范
 
-- **魔改 / 实验性功能默认关闭**：所有新增面向第三方外设或系统深度魔改的开关（如 OPPO 耳机原生控制及其贴图/超级岛/弹窗子开关），XML `android:defaultValue` 与代码读默认值均必须严格为 `false`。
-- **进程唤醒与时序**：Xposed Hook 不得仅挂载懒加载 `Service#onCreate`；对于常驻系统扩展进程（如 `com.xiaomi.bluetooth` 的 `MiuiApplication#onCreate`），应在进程启动即建立上下文、广播接收与连接状态恢复，并在设置页异步 `onServiceConnected` 后主动补齐列表校验。
-- **诊断与隐私脱敏**：面向用户的调试/适配信息提取功能，导出报告与日志中的蓝牙 MAC 地址后三字节必须统一脱敏为 `XX:XX:XX:**:**:**`，不得采集与设备协议无关的敏感数据。
+- **实验性功能默认关闭**：所有新增高风险或实验性系统修改开关，XML `android:defaultValue` 与代码读默认值均必须严格为 `false`。
+- **进程唤醒与时序**：Xposed Hook 不得仅挂载懒加载组件；对于常驻系统扩展进程，应在进程启动阶段建立所需上下文与状态恢复逻辑。
+- **诊断与隐私脱敏**：面向用户的调试/诊断信息导出功能，涉及设备标识或敏感字段时必须做脱敏处理，不得采集无关的隐私数据。
 
 ## 4. 构建与提交前校验约束
 
 - 本项目依赖私有 Maven 仓库（`fan.miuix`），**本地不运行 `./gradlew` 构建**，APK 构建与官方校验统一交由 GitHub Actions（`.github/workflows/verify.yml`）完成。
-- 每次推送前必须在本地完成静态审计与协议字节级自测，确保：
+- 每次推送前必须在本地完成静态审计，确保：
   1. `scope.list` 与 `.github/workflows/verify.yml` 校验清单一致；
   2. 所有新增 XML、Java/Kotlin 资源 ID 与 `HyperDuskKeys` 常量引用闭合、大括号/圆括号配平且无上游包名残留；
   3. 确认推送后持续跟踪 CI 运行结果直至通过。

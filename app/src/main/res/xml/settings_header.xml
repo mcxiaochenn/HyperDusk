@@ -16,11 +16,4 @@
         android:id="@+id/various_theme"
         android:summary="com.android.thememanager"
         android:title="主题商店" />
-
-    <header
-        android:fragment="com.mcxiaochen.hyperdusk.home.pages.ModPageFragment"
-        android:icon="@drawable/ic_default"
-        android:id="@+id/various_mod"
-        android:summary="com.mcxiaochen.hyperdusk"
-        android:title="魔改向" />
 </preference-headers>

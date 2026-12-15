@@ -93,11 +93,7 @@ public class PrefsBridge {
             "module.enabled",
             "feature.back_tap_torch.enabled",
             "feature.volume_up_double_click.enabled",
-            "feature.theme_import.enabled",
-            "feature.oppo_headset.enabled",
-            "feature.oppo_headset.online_artwork_enabled",
-            "feature.oppo_headset.island_enabled",
-            "feature.oppo_headset.popup_enabled"
+            "feature.theme_import.enabled"
         };
         try {
             Map<String, ?> remoteAll = mRemotePrefs.getAll();

@@ -57,7 +57,6 @@ public class HeaderUtils {
             }
 
             Bundle curBundle = null;
-            int currentGroupId = 1;
 
             final int outerDepth = parser.getDepth();
             while ((type=parser.next()) != XmlPullParser.END_DOCUMENT
@@ -155,13 +154,6 @@ public class HeaderUtils {
                     if (curBundle.size() > 0) {
                         header.fragmentArguments = curBundle;
                         curBundle = null;
-                    }
-
-                    if (header.fragment == null && header.intent == null) {
-                        header.groupId = Integer.MIN_VALUE;
-                        currentGroupId++;
-                    } else {
-                        header.groupId = currentGroupId;
                     }
 
                     target.add(header);
