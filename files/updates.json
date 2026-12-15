@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 19:32:16",
+  "updatedAt": "2026-12-15 19:38:48",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.78",
-      "versionCode": 78,
-      "gitHash": "504d310",
-      "buildTime": "2026-12-15 19:32:16",
-      "fileName": "HyperDusk-0.1.3-c78-504d310-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c78-504d310-release.apk",
-      "sha256": "9542f3a1d1904fb93cebefa252e6204d499d922cb4922c0b9d0c7ed8206a0d1c",
-      "sizeBytes": 3421956,
-      "changelog": "fix(libhook): walk superclass chain and set isAccessible in HookUtils reflection helpers",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/504d310830567c9d9014938c36c5e398f62667e0"
+      "versionName": "0.1.3-dev.79",
+      "versionCode": 79,
+      "gitHash": "4437621",
+      "buildTime": "2026-12-15 19:38:48",
+      "fileName": "HyperDusk-0.1.3-c79-4437621-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c79-4437621-release.apk",
+      "sha256": "aae256196f73363d400d3b711bc889b33cee248d554e5e5da6d560017193c6b4",
+      "sizeBytes": 3421913,
+      "changelog": "fix(system_server): set Binder descriptor on accessibility callback for Rust libbinder_ndk",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/4437621d7b2b35c44266404f3045a6225cc5d0d1"
     },
     "stable": {
       "versionName": "0.1.3",
