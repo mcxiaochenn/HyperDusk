@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 19:50:39",
+  "updatedAt": "2026-12-15 20:09:21",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.80",
-      "versionCode": 80,
-      "gitHash": "d79ef06",
-      "buildTime": "2026-12-15 19:50:39",
-      "fileName": "HyperDusk-0.1.3-c80-d79ef06-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c80-d79ef06-release.apk",
-      "sha256": "d6dc19b5e7f4a039057852f3bd0027ab9ccf0dba9d7e193a1dd81038790ecca3",
-      "sizeBytes": 3421935,
-      "changelog": "refactor(system_server): use official AMS InteractionBridge and AccessibilityInteractionClient for live scene query",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/d79ef06b0eba639f369c854e09f0657fd99e5b55"
+      "versionName": "0.1.3-dev.81",
+      "versionCode": 81,
+      "gitHash": "50399a8",
+      "buildTime": "2026-12-15 20:09:21",
+      "fileName": "HyperDusk-0.1.3-c81-50399a8-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c81-50399a8-release.apk",
+      "sha256": "8a2e320031497480672522aabee1a4b5dbd825889318eb0f27856aec65134e6c",
+      "sizeBytes": 3421918,
+      "changelog": "feat(icon-pulldown): add HyperOS 4 aesthetics, RK4 spring pullback, stale-page guard, 512 icon cache & 4s heartbeat",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/50399a867bfa14867ad5fb253d350278c172600a"
     },
     "stable": {
       "versionName": "0.1.3",
