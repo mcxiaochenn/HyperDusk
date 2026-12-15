@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-15 20:09:21",
+  "updatedAt": "2026-12-15 20:29:59",
   "channels": {
     "ci": {
-      "versionName": "0.1.3-dev.81",
-      "versionCode": 81,
-      "gitHash": "50399a8",
-      "buildTime": "2026-12-15 20:09:21",
-      "fileName": "HyperDusk-0.1.3-c81-50399a8-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.1.3-c81-50399a8-release.apk",
-      "sha256": "8a2e320031497480672522aabee1a4b5dbd825889318eb0f27856aec65134e6c",
-      "sizeBytes": 3421918,
-      "changelog": "feat(icon-pulldown): add HyperOS 4 aesthetics, RK4 spring pullback, stale-page guard, 512 icon cache & 4s heartbeat",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/50399a867bfa14867ad5fb253d350278c172600a"
+      "versionName": "0.1.3-dev.82",
+      "versionCode": 82,
+      "gitHash": "f135230",
+      "buildTime": "2026-12-15 20:29:59",
+      "fileName": "HyperDusk-0.1.3-c82-f135230-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.1.3-c82-f135230-release.apk",
+      "sha256": "253fcea19e2c3a82b5c04e07dcc0453da8c865727b68e474e8cd993a214246b2",
+      "sizeBytes": 3421943,
+      "changelog": "fix(pulldown): restore real-time glass blur, folder cellX order, and pullback deadzone",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/f135230ce669a1ffc30827fb005a739181a75f89"
     },
     "stable": {
       "versionName": "0.1.3",
