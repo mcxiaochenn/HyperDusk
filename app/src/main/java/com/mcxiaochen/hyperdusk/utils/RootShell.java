@@ -102,6 +102,11 @@ public final class RootShell {
 
     private static boolean restartPackage(String packageName) {
         if (!isSafePackageToken(packageName)) return false;
+        // com.android.systemui 属于 persistent 系统进程，am force-stop 会静默返回 0 而不杀进程
+        if (HyperDuskKeys.PKG_SYSTEMUI.equals(packageName)) {
+            if (runSu("killall " + packageName)) return true;
+            return runSu("pkill -9 -x " + packageName);
+        }
         if (runSu("am force-stop " + packageName)) return true;
         return runSu("killall " + packageName);
     }
