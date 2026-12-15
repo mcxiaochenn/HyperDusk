@@ -317,8 +317,10 @@ internal class LauncherLayoutRepository(
                 r.container == CONTAINER_HOTSEAT -> dockApps.add(app)
             }
         }
+        // HyperOS 4 favorites 表约定：文件夹子项 (container > 0) 的 cellX 为 0..N-1 线性顺序，
+        // cellY 为应用拖入文件夹前的历史桌面行号残留，必须严格按 cellX ASC（同值按 _id ASC）排序。
         folderChildrenMap.values.forEach { list ->
-            list.sortWith(compareBy<LauncherAppItem> { it.cellY }.thenBy { it.cellX })
+            list.sortWith(compareBy<LauncherAppItem> { it.cellX }.thenBy { it.id })
         }
         dockApps.sortBy { it.cellX }
 

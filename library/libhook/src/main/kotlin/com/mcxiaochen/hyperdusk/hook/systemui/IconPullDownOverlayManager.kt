@@ -59,10 +59,11 @@ internal class IconPullDownOverlayManager(
     private var pendingSwipeDelta: Int = 0
     private var learnedGrid: LearnedDesktopGrid? = null
 
-    // ---- 1:1 跟手回退状态 ----
+    // ---- 1:1 跟手回退状态（严格区分聚拢阵内选点与死区外回退） ----
     private var activeSide: EdgePullDownStateMachine.Side = EdgePullDownStateMachine.Side.RIGHT
     private var gestureDownY: Float = 0f
-    private var peakUpY: Float = 0f
+    private var outerGutterPeakY: Float = Float.NaN
+    private var belowZoneEnterY: Float = Float.NaN
     private var pullbackAnchorY: Float = 0f
     private var inPullback: Boolean = false
     private var activeClusterBounds: RectF = RectF()
@@ -190,7 +191,8 @@ internal class IconPullDownOverlayManager(
 
         activeSide = side
         gestureDownY = downY
-        peakUpY = y
+        outerGutterPeakY = y
+        belowZoneEnterY = Float.NaN
         pullbackAnchorY = y
         inPullback = false
         activeClusterBounds = RectF(stagePlan.clusterBounds)
@@ -218,51 +220,78 @@ internal class IconPullDownOverlayManager(
         val screenW = dm.widthPixels.toFloat()
         val density = dm.density
 
-        val edgeStripPx = PULLBACK_EDGE_STRIP_DP * density
-        val nearTriggerEdge = if (activeSide == EdgePullDownStateMachine.Side.RIGHT) {
-            x >= screenW - edgeStripPx
+        val insideCluster = activeClusterBounds.contains(x, y)
+        val outerEdgeMaxPx = PULLBACK_OUTER_EDGE_MAX_DP * density
+        val gutterGapPx = PULLBACK_OUTER_GUTTER_GAP_DP * density
+        // 侧边回退通道严格位于聚拢阵外侧间隙，绝不与最靠边一列图标重叠
+        val inOuterTriggerGutter = if (activeSide == EdgePullDownStateMachine.Side.RIGHT) {
+            x > activeClusterBounds.right + gutterGapPx && x >= screenW - outerEdgeMaxPx
         } else {
-            x <= edgeStripPx
+            x < activeClusterBounds.left - gutterGapPx && x <= outerEdgeMaxPx
         }
-        val belowCluster = y > activeClusterBounds.bottom + 10f * density
-
-        if (nearTriggerEdge && !inPullback && y < peakUpY) {
-            peakUpY = y
-        }
+        val belowCluster = y > activeClusterBounds.bottom + PULLBACK_BELOW_BUFFER_DP * density
 
         if (!inPullback) {
-            val triggerPullbackOnEdge = nearTriggerEdge && (y - peakUpY) >= PULLBACK_START_SLOP_DP * density && vy > 90f
-            val triggerPullbackBelow = belowCluster && vy > 160f && view.currentHoveredTarget() == null
-            if (triggerPullbackOnEdge || triggerPullbackBelow) {
-                inPullback = true
-                pullbackAnchorY = if (triggerPullbackOnEdge) {
-                    (peakUpY + PULLBACK_START_SLOP_DP * density).coerceAtMost(y)
-                } else {
-                    y
-                }
-            }
-        } else {
-            // 中途改主意：滑回聚拢图标区或明确重新向上拉，无缝打断回退弹回聚拢态
-            val insideCluster = activeClusterBounds.contains(x, y) && !nearTriggerEdge
-            val pulledBackUp = y <= pullbackAnchorY - 8f * density || (vy < -320f && !belowCluster)
-            if (insideCluster || pulledBackUp) {
-                inPullback = false
-                peakUpY = min(peakUpY, y)
-                view.resumeConvergence()
-                view.updatePointer(x, y)
+            val hovered = view.updatePointer(x, y)
+            // 手指位于聚拢图标阵内或正悬停于任意目标上时：纯选点态，永不触发回退（防止下滑选底行 App 被打断）
+            if (insideCluster || hovered != null) {
+                outerGutterPeakY = Float.NaN
+                belowZoneEnterY = Float.NaN
                 return
             }
-        }
 
-        if (inPullback) {
-            val span = (gestureDownY - pullbackAnchorY).coerceAtLeast(PULLBACK_MIN_SPAN_DP * density)
-            val progress = (1f - (y - pullbackAnchorY) / span).coerceIn(0f, 1f)
-            val velocityHint = -(vy / span)
-            view.setDirectPullbackProgress(progress, velocityHint)
+            // 1. 外侧触发边回退通道：须先越过 36dp 向下死区且具明确向下速度
+            var triggerPullback = false
+            if (inOuterTriggerGutter) {
+                if (outerGutterPeakY.isNaN() || y < outerGutterPeakY) {
+                    outerGutterPeakY = y
+                }
+                if ((y - outerGutterPeakY) >= PULLBACK_EDGE_DEADZONE_DP * density && vy > PULLBACK_MIN_VELOCITY_PX) {
+                    triggerPullback = true
+                }
+            } else {
+                outerGutterPeakY = Float.NaN
+            }
+
+            // 2. 聚拢阵下方回退通道：越过 18dp 底部安全缓冲后再累计下滑 14dp 死区（距底行合计 32dp）
+            if (!triggerPullback && belowCluster) {
+                if (belowZoneEnterY.isNaN() || y < belowZoneEnterY) {
+                    belowZoneEnterY = y
+                }
+                if ((y - belowZoneEnterY) >= PULLBACK_BELOW_DEADZONE_DP * density && vy > PULLBACK_MIN_VELOCITY_PX) {
+                    triggerPullback = true
+                }
+            } else if (!belowCluster) {
+                belowZoneEnterY = Float.NaN
+            }
+
+            if (triggerPullback) {
+                inPullback = true
+                pullbackAnchorY = y
+                belowZoneEnterY = Float.NaN
+                // 从 progress=1f 零跳变切入 1:1 跟手回退
+                val span = (gestureDownY - pullbackAnchorY).coerceAtLeast(PULLBACK_MIN_SPAN_DP * density)
+                view.setDirectPullbackProgress(1f, -(vy / span))
+            }
             return
         }
 
-        view.updatePointer(x, y)
+        // 已处于 1:1 回退态：若用户改主意滑回聚拢阵内或明确向上拉回，立刻无跳变打断并弹回聚拢态
+        val pulledBackUp = y <= pullbackAnchorY - PULLBACK_RESUME_UP_DP * density ||
+            (vy < PULLBACK_RESUME_VELOCITY_PX && !belowCluster)
+        if (insideCluster || pulledBackUp) {
+            inPullback = false
+            outerGutterPeakY = Float.NaN
+            belowZoneEnterY = Float.NaN
+            view.resumeConvergence()
+            view.updatePointer(x, y)
+            return
+        }
+
+        val span = (gestureDownY - pullbackAnchorY).coerceAtLeast(PULLBACK_MIN_SPAN_DP * density)
+        val progress = (1f - (y - pullbackAnchorY) / span).coerceIn(0f, 1f)
+        val velocityHint = -(vy / span)
+        view.setDirectPullbackProgress(progress, velocityHint)
     }
 
     override fun onCommit(x: Float, y: Float, vx: Float, vy: Float) {
@@ -958,8 +987,14 @@ internal class IconPullDownOverlayManager(
         const val HEARTBEAT_INTERVAL_MS = 4_000L
         const val ALPHA_THROTTLE_STEP = 0.05f
 
-        const val PULLBACK_EDGE_STRIP_DP = 72f
-        const val PULLBACK_START_SLOP_DP = 24f
+        const val PULLBACK_OUTER_EDGE_MAX_DP = 20f
+        const val PULLBACK_OUTER_GUTTER_GAP_DP = 2f
+        const val PULLBACK_EDGE_DEADZONE_DP = 36f
+        const val PULLBACK_BELOW_BUFFER_DP = 18f
+        const val PULLBACK_BELOW_DEADZONE_DP = 14f
+        const val PULLBACK_RESUME_UP_DP = 14f
+        const val PULLBACK_MIN_VELOCITY_PX = 160f
+        const val PULLBACK_RESUME_VELOCITY_PX = -360f
         const val PULLBACK_MIN_SPAN_DP = 115f
     }
 }
