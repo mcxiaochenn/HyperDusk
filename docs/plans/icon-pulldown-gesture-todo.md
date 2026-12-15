@@ -44,14 +44,14 @@
 
 ---
 
-## Phase 1：HyperDusk 工程底座、NDK 构建链与三级 UI 骨架（进行中）
+## Phase 1：HyperDusk 工程底座、NDK 构建链与三级 UI 骨架（已完成）
 
 - [x] **扩展作用域与模块分发**：
   - 更新 `library/libhook/src/main/resources/META-INF/xposed/scope.list`，新增 `com.miui.home`（配合已有 `system` 与 `com.android.systemui`）。
   - 同步更新 `HyperDuskKeys`（`PKG_HOME`、`MODULE_SCOPES`、`FEATURE_ICON_PULLDOWN` 及子配置 key，默认 `false`）、`HyperDuskModule.kt` 与 `.github/workflows/verify.yml` 作用域校验清单。
 - [x] **引入 C++/NDK Native Hook 构建基础设施**：
-  - 在 `library/libhook` 接入 CMake + Android NDK（`arm64-v8a`、`c++20`），产出零侵入探针库 `libhyperdusk_home_probe.so` 与 `HomeNativeBridge`（Phase 2 接入 Inline Hook 引擎与 FRB 旁路）。
-  - 同步更新 `.github/workflows/verify.yml` 安装对应 NDK/CMake 工具链并白名单强校验 `lib/arm64-v8a/libhyperdusk_home_probe.so`。
+  - 在 `library/libhook` 接入 CMake + Android NDK（`arm64-v8a`、`c++20`），产出零侵入探针库 `libhyperdusk_home_probe.so` 与 `HomeNativeBridge`。
+  - 同步更新 `.github/workflows/verify.yml` 安装对应 NDK/CMake 工具链并白名单强校验 `lib/arm64-v8a/libhyperdusk_home_probe.so`（CI Run `#49505590186` 全绿）。
 - [x] **搭建 HyperDusk 三级设置页面（严格遵循 `AGENTS.md` 视觉与分组规范）**：
   - 一级主页 `settings_header.xml` 新增「系统桌面」入口（并保护 `HeaderAdapter#setIconAndTitle` 自定义标题）。
   - 二级分类页 `prefs_miui_home.xml` + `HomeCategoryPageFragment`。
@@ -59,18 +59,12 @@
 
 ---
 
-## Phase 2：`libapp_launcher.so` Native 状态探针（路线 B 核心）
+## Phase 2：桌面实时状态同步与 Native FRB 探针（核心落地）
 
-- [ ] **确认 `com.miui.home` Native 注入入口**：验证在纯 Rust 进程（`com.miui.home`）中通过 Zygisk / `libxposed` 加载自定义 `arm64-v8a` `.so` 的稳定加载时机。
-- [ ] **逆向定位 3 项核心实时状态信号**（在 `libapp_launcher.so` 与 `libapp.so` FRB 桥接层）：
-  - `currentScreenId`：主屏翻页后的当前屏 ID；
-  - `openFolderId`：`FolderSheetOpen` / `FolderSheetClose` 对应的当前展开文件夹 ID（未展开时为 `-1`）；
-  - `launcherStateMode`：主屏静止态 vs 文件夹展开态 vs 禁入态（编辑模式、负一屏、全局搜索、应用抽屉、过渡动画）。
-- [ ] **实现低侵入状态旁路与跨进程同步**：
-  - 仅做只读旁路监听，不修改 Rust/Dart 原始业务返回值与内存对象；
-  - 通过轻量同步机制（如本地内存/Binder/ContentProvider 状态桥）向 `system_server` / `com.android.systemui` 实时推送状态快照（含时间戳与桌面版本号校验）。
-- [ ] **实现版本自检与安全降级**：
-  - 启动时校验 `libapp_launcher.so` 特征/FRB hash，若版本升级不匹配则自动卸载 Native Hook 并标记「降级模式」（回退为浮层内切屏/展开文件夹），防止桌面崩溃或循环重启。
+- [x] **跨模块状态契约与存储**：新增不可变状态快照 `HomeRuntimeState` 与 `system_server` 无锁存储 `HomeStateStore`。
+- [x] **`system_server` 零耦合状态跟踪器（Layer 1）**：通过 `HomeStateTracker` 旁路监听 `WallpaperController#setWindowWallpaperPosition` 与 `setWallpaperZoomOut`，跨版本零失效实时跟踪 `currentScreenIndex`、`screenCount` 与 `wallpaperZoom`。
+- [x] **Native 探针升级 ABI v2（Layer 2）**：升级 `libhyperdusk_home_probe.so` 实现 `dlopen(RTLD_NOLOAD)` + `dlsym` 解析 `frb_get_rust_content_hash` / `frb_pde_ffi_dispatcher_primary` / `frb_pde_ffi_dispatcher_sync`，并具备版本不匹配自动降级逻辑。
+- [ ] **真机采集 `frbContentHash` 与 `openFolderId` 精细绑定**（待真机跑通 Phase 2 CI 包后按实测日志决定是否需要追加 Inline Hook）。
 
 ---
 

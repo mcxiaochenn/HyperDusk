@@ -67,8 +67,8 @@ public class IconPullDownFeatureFragment extends BaseFeatureFragment {
         bindStatusCard(
             "功能状态",
             stateText,
-            "运行底座",
-            "Phase 1 探针就绪"
+            "状态跟踪",
+            "壁纸同步 + 探针 v2"
         );
     }
 }
