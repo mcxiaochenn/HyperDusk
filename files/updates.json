@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16 13:18:41",
+  "updatedAt": "2026-12-16 13:51:40",
   "channels": {
     "ci": {
-      "versionName": "0.2.0-dev.87",
-      "versionCode": 87,
-      "gitHash": "6a8d0d4",
-      "buildTime": "2026-12-16 13:18:41",
-      "fileName": "HyperDusk-0.2.0-c87-6a8d0d4-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.2.0-c87-6a8d0d4-release.apk",
-      "sha256": "31b470fe54e608b29cb06da8b6e939834c0415fbd3d88adeded6c4220362f341",
-      "sizeBytes": 3438402,
-      "changelog": "fix(pulldown): true wallpaper StackBlur glass, HyperOS IconCustomizer.getIcon, and swipe-animation page tracking",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/6a8d0d4fb12e96cc2b3ad042aaf009fea1f70164",
+      "versionName": "0.2.0-dev.88",
+      "versionCode": 88,
+      "gitHash": "da4d0f0",
+      "buildTime": "2026-12-16 13:51:40",
+      "fileName": "HyperDusk-0.2.0-c88-da4d0f0-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.2.0-c88-da4d0f0-release.apk",
+      "sha256": "53d81037f6ee0d2f5d3abf33350efa696ab12ca5d57d8ec662a54dfb57f5dec6",
+      "sizeBytes": 3438407,
+      "changelog": "fix(pulldown): pixel-perfect HyperOS 4 liquid glass, alpha=1.0 trusted overlay, unified supercircle & 44dp thumb gutter",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/da4d0f00477ab3cf21beeb43a0a4208d420a85e2",
       "prerelease": false
     },
     "stable": {
