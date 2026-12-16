@@ -2,11 +2,13 @@ package com.mcxiaochen.hyperdusk.hook.systemui
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -47,9 +49,13 @@ internal class IconPullDownOverlayManager(
         context.getSystemService(WindowManager::class.java)
     private val vibrator: Vibrator? =
         context.getSystemService(Vibrator::class.java)
+    private val launcherApps: LauncherApps? =
+        context.getSystemService(LauncherApps::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var stageView: IconPullDownStageView? = null
+    private var stageContainer: IconPullDownStageContainer? = null
+    private val stageView: IconPullDownStageView?
+        get() = stageContainer?.stageView
     private var attached: Boolean = false
     private var lastAppliedLauncherAlpha: Float = 1f
 
@@ -184,10 +190,11 @@ internal class IconPullDownOverlayManager(
             return false
         }
 
-        val view = ensureView()
-        if (!attachWindow(view)) {
+        val container = ensureContainer()
+        if (!attachWindow(container)) {
             return false
         }
+        val view = container.stageView
 
         activeSide = side
         gestureDownY = downY
@@ -459,8 +466,8 @@ internal class IconPullDownOverlayManager(
         }
 
         fun targetRectFor(col: Int, compactRow: Int): RectF {
-            val l = metrics.bounds.left + col * metrics.cellStep
-            val t = metrics.bounds.top + compactRow * metrics.cellStep
+            val l = metrics.bounds.left + col * metrics.cellStepX
+            val t = metrics.bounds.top + compactRow * metrics.cellStepY
             return RectF(l, t, l + metrics.iconSize, t + metrics.iconSize)
         }
 
@@ -515,24 +522,35 @@ internal class IconPullDownOverlayManager(
                     val folderBounds = liveFolder?.bounds ?: expectedRect
                     val startBackdrop = IconPullDownStageView.bigFolderBackdropRectFromCell(folderBounds)
 
-                    val tLeft = metrics.bounds.left + slot.cellX * metrics.cellStep
-                    val tTop = metrics.bounds.top + compactRow * metrics.cellStep
-                    val tWidth = slot.spanX * metrics.cellStep - metrics.gap
-                    val tHeight = slot.spanY * metrics.cellStep - metrics.gap
+                    val tLeft = metrics.bounds.left + slot.cellX * metrics.cellStepX
+                    val tTop = metrics.bounds.top + compactRow * metrics.cellStepY
+                    val tWidth = slot.spanX * metrics.cellStepX - metrics.colGap
+                    val tHeight = slot.spanY * metrics.cellStepY - metrics.rowGap
                     val targetBackdrop = RectF(tLeft, tTop, tLeft + tWidth, tTop + tHeight)
                     backdrops.add(IconPullDownStageView.BigFolderBackdrop(startBackdrop, targetBackdrop, delay))
 
-                    val innerPad = 5.5f * density
-                    val innerW = (targetBackdrop.width() - innerPad * 2f).coerceAtLeast(16f)
-                    val innerH = (targetBackdrop.height() - innerPad * 2f).coerceAtLeast(16f)
+                    val isWideBar = slot.innerRows == 1
+                    val innerPadX = if (isWideBar) targetBackdrop.height() * 0.14f else targetBackdrop.width() * 0.082f
+                    val innerPadY = if (isWideBar) targetBackdrop.height() * 0.12f else targetBackdrop.height() * 0.082f
+                    val innerW = (targetBackdrop.width() - innerPadX * 2f).coerceAtLeast(16f)
+                    val innerH = (targetBackdrop.height() - innerPadY * 2f).coerceAtLeast(16f)
                     val subCellW = innerW / slot.innerCols
                     val subCellH = innerH / slot.innerRows
-                    val subIconSize = min(subCellW, subCellH) * 0.82f
+                    val subIconSize = if (isWideBar) {
+                        min(subCellW * 0.82f, innerH * 0.94f)
+                    } else {
+                        min(subCellW, subCellH) * 0.80f
+                    }
 
-                    val startInnerPad = startBackdrop.width() * 0.06f
-                    val startSubW = (startBackdrop.width() - startInnerPad * 2f) / slot.innerCols
-                    val startSubH = (startBackdrop.height() - startInnerPad * 2f) / slot.innerRows
-                    val startSubSize = min(startSubW, startSubH) * 0.82f
+                    val startInnerPadX = if (isWideBar) startBackdrop.height() * 0.14f else startBackdrop.width() * 0.082f
+                    val startInnerPadY = if (isWideBar) startBackdrop.height() * 0.12f else startBackdrop.height() * 0.082f
+                    val startSubW = (startBackdrop.width() - startInnerPadX * 2f) / slot.innerCols
+                    val startSubH = (startBackdrop.height() - startInnerPadY * 2f) / slot.innerRows
+                    val startSubSize = if (isWideBar) {
+                        min(startSubW * 0.82f, (startBackdrop.height() - startInnerPadY * 2f) * 0.94f)
+                    } else {
+                        min(startSubW, startSubH) * 0.80f
+                    }
 
                     val directApps = slot.directApps
                     for (i in directApps.indices) {
@@ -544,8 +562,8 @@ internal class IconPullDownOverlayManager(
                         val startChildRect = if (liveChild != null) {
                             RectF(liveChild.bounds)
                         } else {
-                            val scx = startBackdrop.left + startInnerPad + (col + 0.5f) * startSubW
-                            val scy = startBackdrop.top + startInnerPad + (row + 0.5f) * startSubH
+                            val scx = startBackdrop.left + startInnerPadX + (col + 0.5f) * startSubW
+                            val scy = startBackdrop.top + startInnerPadY + (row + 0.5f) * startSubH
                             RectF(
                                 scx - startSubSize / 2f,
                                 scy - startSubSize / 2f,
@@ -554,8 +572,8 @@ internal class IconPullDownOverlayManager(
                             )
                         }
 
-                        val tcx = targetBackdrop.left + innerPad + (col + 0.5f) * subCellW
-                        val tcy = targetBackdrop.top + innerPad + (row + 0.5f) * subCellH
+                        val tcx = targetBackdrop.left + innerPadX + (col + 0.5f) * subCellW
+                        val tcy = targetBackdrop.top + innerPadY + (row + 0.5f) * subCellH
                         val targetChildRect = RectF(
                             tcx - subIconSize / 2f,
                             tcy - subIconSize / 2f,
@@ -578,16 +596,16 @@ internal class IconPullDownOverlayManager(
                         val lastIdx = slot.capacity - 1
                         val col = lastIdx % slot.innerCols
                         val row = lastIdx / slot.innerCols
-                        val scx = startBackdrop.left + startInnerPad + (col + 0.5f) * startSubW
-                        val scy = startBackdrop.top + startInnerPad + (row + 0.5f) * startSubH
+                        val scx = startBackdrop.left + startInnerPadX + (col + 0.5f) * startSubW
+                        val scy = startBackdrop.top + startInnerPadY + (row + 0.5f) * startSubH
                         val startOverflowRect = RectF(
                             scx - startSubSize / 2f,
                             scy - startSubSize / 2f,
                             scx + startSubSize / 2f,
                             scy + startSubSize / 2f,
                         )
-                        val tcx = targetBackdrop.left + innerPad + (col + 0.5f) * subCellW
-                        val tcy = targetBackdrop.top + innerPad + (row + 0.5f) * subCellH
+                        val tcx = targetBackdrop.left + innerPadX + (col + 0.5f) * subCellW
+                        val tcy = targetBackdrop.top + innerPadY + (row + 0.5f) * subCellH
                         val targetOverflowRect = RectF(
                             tcx - subIconSize / 2f,
                             tcy - subIconSize / 2f,
@@ -652,7 +670,7 @@ internal class IconPullDownOverlayManager(
             sprites = sprites,
             bigFolderBackdrops = backdrops,
             clusterBounds = metrics.bounds,
-            hitCellStep = metrics.cellStep,
+            hitCellStep = min(metrics.cellStepX, metrics.cellStepY),
             showLabelBubble = showBubble,
         )
     }
@@ -707,8 +725,8 @@ internal class IconPullDownOverlayManager(
             val col = index % cols
             val row = index / cols
             val startRect = IconPullDownStageView.iconGraphicRectFromCell(node.bounds)
-            val l = metrics.bounds.left + col * metrics.cellStep
-            val t = metrics.bounds.top + row * metrics.cellStep
+            val l = metrics.bounds.left + col * metrics.cellStepX
+            val t = metrics.bounds.top + row * metrics.cellStepY
             val targetRect = RectF(l, t, l + metrics.iconSize, t + metrics.iconSize)
             val distFromBottom = (rows - 1 - row).coerceAtLeast(0)
             val delay = if (rows <= 1) 0f else (distFromBottom.toFloat() / (rows - 1).toFloat()) * 0.08f
@@ -729,7 +747,7 @@ internal class IconPullDownOverlayManager(
             sprites = sprites,
             bigFolderBackdrops = emptyList(),
             clusterBounds = metrics.bounds,
-            hitCellStep = metrics.cellStep,
+            hitCellStep = min(metrics.cellStepX, metrics.cellStepY),
             showLabelBubble = showBubble,
         )
     }
@@ -831,9 +849,9 @@ internal class IconPullDownOverlayManager(
 
     // ==================== 窗口、跨图层透明度融合与心跳保活 ====================
 
-    private fun ensureView(): IconPullDownStageView {
-        stageView?.let { return it }
-        val view = IconPullDownStageView(
+    private fun ensureContainer(): IconPullDownStageContainer {
+        stageContainer?.let { return it }
+        val container = IconPullDownStageContainer(
             context = context,
             callbacks = object : IconPullDownStageView.Callbacks {
                 override fun onHoverTargetChanged(target: IconPullDownStageView.StageTarget?) {
@@ -845,8 +863,8 @@ internal class IconPullDownOverlayManager(
                 }
             },
         )
-        stageView = view
-        return view
+        stageContainer = container
+        return container
     }
 
     private fun applyLauncherAlphaThrottled(rawAlpha: Float) {
@@ -885,15 +903,15 @@ internal class IconPullDownOverlayManager(
         mainHandler.removeCallbacks(heartbeatRunnable)
     }
 
-    private fun attachWindow(view: IconPullDownStageView): Boolean {
+    private fun attachWindow(container: IconPullDownStageContainer): Boolean {
         val wm = windowManager ?: return false
         val params = buildLayoutParams()
         return try {
             if (!attached) {
-                wm.addView(view, params)
+                wm.addView(container, params)
                 attached = true
             } else {
-                wm.updateViewLayout(view, params)
+                wm.updateViewLayout(container, params)
             }
             true
         } catch (t: Throwable) {
@@ -906,10 +924,11 @@ internal class IconPullDownOverlayManager(
     private fun detachWindow() {
         stopHeartbeat()
         val wm = windowManager ?: return
-        val view = stageView ?: return
+        val container = stageContainer ?: return
         if (!attached) return
         try {
-            wm.removeViewImmediate(view)
+            container.glassHost.releaseAll()
+            wm.removeViewImmediate(container)
         } catch (_: Throwable) {
             // ignore
         } finally {
@@ -936,18 +955,33 @@ internal class IconPullDownOverlayManager(
     }
 
     private fun launchAppSafe(app: LauncherAppItem) {
+        var method = "intent"
         val launched = try {
-            val intent = Intent.parseUri(app.intentUri, 0).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val intent = Intent.parseUri(app.intentUri, 0)
+            val shortcutId = intent.getStringExtra(EXTRA_SHORTCUT_ID)
+            val targetPkg = intent.`package` ?: intent.component?.packageName ?: app.packageName
+            if (!shortcutId.isNullOrBlank() && targetPkg.isNotBlank() && launcherApps != null) {
+                try {
+                    launcherApps.startShortcut(targetPkg, shortcutId, null, null, Process.myUserHandle())
+                    method = "deep_shortcut"
+                    true
+                } catch (_: Throwable) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                    true
+                }
+            } else {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                true
             }
-            context.startActivity(intent)
-            true
         } catch (_: Throwable) {
             try {
                 val fallback = context.packageManager.getLaunchIntentForPackage(app.packageName)
                 if (fallback != null) {
                     fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     context.startActivity(fallback)
+                    method = "fallback_pkg"
                     true
                 } else {
                     false
@@ -959,7 +993,7 @@ internal class IconPullDownOverlayManager(
         module.log(
             Log.INFO,
             TAG,
-            "icon_pulldown: launch app '${app.title}' (${app.packageName}) ok=$launched",
+            "icon_pulldown: launch app '${app.title}' (${app.packageName}, via=$method) ok=$launched",
         )
     }
 
@@ -981,6 +1015,7 @@ internal class IconPullDownOverlayManager(
     private companion object {
         const val TAG = HyperDuskKeys.TAG
         const val WINDOW_TITLE = "HyperDuskIconPullDownStage"
+        const val EXTRA_SHORTCUT_ID = "shortcut_id"
 
         const val SWIPE_ACCUMULATE_WINDOW_MS = 450L
         const val STALE_PAGE_WINDOW_MS = 650L

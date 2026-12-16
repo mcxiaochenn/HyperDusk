@@ -2,16 +2,20 @@ package com.mcxiaochen.hyperdusk.hook.systemui
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
@@ -24,6 +28,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * `SystemUI` 同进程桌面布局数据与 HyperOS 4 主题图标缓存仓库。
@@ -47,6 +53,7 @@ internal class LauncherLayoutRepository(
         Thread(r, "hyperdusk-launcher-repo").apply { isDaemon = true }
     }
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val launcherApps: LauncherApps? = context.getSystemService(LauncherApps::class.java)
     private val snapshotRef = AtomicReference(LauncherSnapshot.EMPTY)
     private val dirty = AtomicBoolean(true)
     private val loading = AtomicBoolean(false)
@@ -479,7 +486,30 @@ internal class LauncherLayoutRepository(
     }
 
     private fun loadStyledIcon(pm: PackageManager, app: LauncherAppItem): StyledIcon? {
-        // 1. 优先解码数据库 BLOB（Deep Shortcut 如游戏加速 / Antigravity / LSPosed）
+        val parsedIntent = try {
+            Intent.parseUri(app.intentUri, 0)
+        } catch (_: Throwable) {
+            null
+        }
+        val shortcutId = parsedIntent?.getStringExtra(EXTRA_SHORTCUT_ID)
+        val shortcutPkg = parsedIntent?.`package` ?: parsedIntent?.component?.packageName ?: app.packageName
+
+        // 1. Deep Shortcut（如 LSPosed / 游戏加速 / Antigravity）：
+        //    优先通过系统 LauncherApps#getShortcuts + getShortcutIconDrawable 实时获取高清图标，
+        //    避免因 favorites.icon 未透出而误回退到宿主包（如 SukiSU）图标。
+        if (!shortcutId.isNullOrBlank() && shortcutPkg.isNotBlank()) {
+            val deepDr = loadDeepShortcutDrawable(shortcutPkg, shortcutId)
+            if (deepDr != null) {
+                val styledDr = tryStyleShortcutDrawable(deepDr)
+                return if (styledDr != null) {
+                    StyledIcon(drawableToNormalizedBitmap(styledDr, ICON_CACHE_PX), isPreStyled = true)
+                } else {
+                    StyledIcon(drawableToNormalizedBitmap(deepDr, ICON_CACHE_PX), isPreStyled = false)
+                }
+            }
+        }
+
+        // 2. 其次解码数据库 favorites.icon BLOB（通常已为带超椭圆的成品 PNG）
         val blob = shortcutIconBlobs[app.id]
         if (blob != null && blob.isNotEmpty()) {
             val rawBmp = try {
@@ -489,24 +519,40 @@ internal class LauncherLayoutRepository(
             }
             if (rawBmp != null) {
                 val baseDr = BitmapDrawable(context.resources, rawBmp)
-                val styledDr = tryStyleShortcutDrawable(baseDr)
-                return if (styledDr != null) {
-                    StyledIcon(drawableToBitmap(styledDr, ICON_CACHE_PX), isPreStyled = true)
+                val hasAlphaCorners = hasTransparentCorners(rawBmp)
+                return if (hasAlphaCorners) {
+                    StyledIcon(drawableToNormalizedBitmap(baseDr, ICON_CACHE_PX), isPreStyled = true)
                 } else {
-                    StyledIcon(drawableToBitmap(baseDr, ICON_CACHE_PX), isPreStyled = false)
+                    val styledDr = tryStyleShortcutDrawable(baseDr)
+                    if (styledDr != null) {
+                        StyledIcon(drawableToNormalizedBitmap(styledDr, ICON_CACHE_PX), isPreStyled = true)
+                    } else {
+                        StyledIcon(drawableToNormalizedBitmap(baseDr, ICON_CACHE_PX), isPreStyled = false)
+                    }
                 }
             }
         }
 
-        // 2. 解析组件名与原始 Drawable
+        // 3. 普通应用：优先走与系统桌面同源的 LauncherApps#resolveActivity，再兜底 PackageManager
         var pkg = app.packageName
         var cls: String? = null
+        val densityDpi = context.resources.displayMetrics.densityDpi
         val rawDrawable: Drawable? = try {
-            val intent = Intent.parseUri(app.intentUri, 0)
-            val component = intent.component
+            val component = parsedIntent?.component
             if (component != null) {
                 pkg = component.packageName
                 cls = component.className
+            }
+            val fromLauncherApps = if (parsedIntent != null && launcherApps != null) {
+                try {
+                    launcherApps.resolveActivity(parsedIntent, Process.myUserHandle())?.getIcon(densityDpi)
+                } catch (_: Throwable) {
+                    null
+                }
+            } else {
+                null
+            }
+            fromLauncherApps ?: if (component != null) {
                 pm.getActivityIcon(component)
             } else {
                 pm.getApplicationIcon(app.packageName)
@@ -519,17 +565,49 @@ internal class LauncherLayoutRepository(
             }
         }
 
-        // 3. 优先通过 HyperOS 4 原生 IconCustomizer 获取当前主题与超椭圆遮罩后的图标
+        // 4. 通过 HyperOS 4 原生 IconCustomizer 施加当前主题风格与超椭圆遮罩，并做透明留边归一化
         val customDr = tryGetHyperOsCustomizedIcon(pkg, cls, rawDrawable)
         if (customDr != null) {
-            return StyledIcon(drawableToBitmap(customDr, ICON_CACHE_PX), isPreStyled = true)
+            return StyledIcon(drawableToNormalizedBitmap(customDr, ICON_CACHE_PX), isPreStyled = true)
         }
         val base = rawDrawable ?: return null
         val generated = tryStyleShortcutDrawable(base)
         return if (generated != null) {
-            StyledIcon(drawableToBitmap(generated, ICON_CACHE_PX), isPreStyled = true)
+            StyledIcon(drawableToNormalizedBitmap(generated, ICON_CACHE_PX), isPreStyled = true)
         } else {
-            StyledIcon(drawableToBitmap(base, ICON_CACHE_PX), isPreStyled = false)
+            StyledIcon(drawableToNormalizedBitmap(base, ICON_CACHE_PX), isPreStyled = false)
+        }
+    }
+
+    private fun loadDeepShortcutDrawable(pkg: String, shortcutId: String): Drawable? {
+        val la = launcherApps ?: return null
+        return try {
+            val query = LauncherApps.ShortcutQuery()
+                .setPackage(pkg)
+                .setShortcutIds(listOf(shortcutId))
+                .setQueryFlags(
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST,
+                )
+            val list = la.getShortcuts(query, Process.myUserHandle())
+            val info = list?.firstOrNull() ?: return null
+            la.getShortcutIconDrawable(info, context.resources.displayMetrics.densityDpi)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun hasTransparentCorners(bmp: Bitmap): Boolean {
+        if (bmp.width < 8 || bmp.height < 8) return false
+        return try {
+            val tl = (bmp.getPixel(1, 1) ushr 24) < 32
+            val tr = (bmp.getPixel(bmp.width - 2, 1) ushr 24) < 32
+            val bl = (bmp.getPixel(1, bmp.height - 2) ushr 24) < 32
+            val br = (bmp.getPixel(bmp.width - 2, bmp.height - 2) ushr 24) < 32
+            tl && tr && bl && br
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -551,12 +629,65 @@ internal class LauncherLayoutRepository(
         }
     }
 
-    private fun drawableToBitmap(drawable: Drawable, sizePx: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
+    /**
+     * 渲染位图并对主题图标自带的不规则透明留边做正方形居中归一化，
+     * 使 1×1 App 图标外框与 1×1 小文件夹 / 2×2 / 2×1 液态玻璃底框在像素边缘严格齐平。
+     */
+    private fun drawableToNormalizedBitmap(drawable: Drawable, sizePx: Int): Bitmap {
+        val raw = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val rawCanvas = Canvas(raw)
         drawable.setBounds(0, 0, sizePx, sizePx)
-        drawable.draw(canvas)
-        return bmp
+        drawable.draw(rawCanvas)
+
+        val pixels = IntArray(sizePx * sizePx)
+        raw.getPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+        var minX = sizePx
+        var minY = sizePx
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until sizePx) {
+            val rowOffset = y * sizePx
+            for (x in 0 until sizePx) {
+                val alpha = pixels[rowOffset + x] ushr 24
+                if (alpha > 16) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX <= minX || maxY <= minY) return raw
+
+        val contentW = maxX - minX + 1
+        val contentH = maxY - minY + 1
+        val contentSpan = max(contentW, contentH)
+        val minMargin = min(min(minX, minY), min(sizePx - 1 - maxX, sizePx - 1 - maxY))
+        // 仅在存在明显透明内边距（>= 3px）且内容占比合理时进行裁切归一化，避免误拉伸异形极小图
+        if (minMargin < 3 || contentSpan >= sizePx - 3 || contentSpan < (sizePx * 0.45f).toInt()) {
+            return raw
+        }
+
+        val cx = (minX + maxX + 1) * 0.5f
+        val cy = (minY + maxY + 1) * 0.5f
+        val half = contentSpan * 0.5f
+        val srcLeft = (cx - half).toInt().coerceIn(0, sizePx - 1)
+        val srcTop = (cy - half).toInt().coerceIn(0, sizePx - 1)
+        val srcRight = (srcLeft + contentSpan).coerceIn(srcLeft + 1, sizePx)
+        val srcBottom = (srcTop + contentSpan).coerceIn(srcTop + 1, sizePx)
+
+        val normalized = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val normCanvas = Canvas(normalized)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val safePad = 1
+        normCanvas.drawBitmap(
+            raw,
+            Rect(srcLeft, srcTop, srcRight, srcBottom),
+            Rect(safePad, safePad, sizePx - safePad, sizePx - safePad),
+            paint,
+        )
+        raw.recycle()
+        return normalized
     }
 
     private fun isAppItemType(itemType: Int): Boolean =
@@ -565,6 +696,7 @@ internal class LauncherLayoutRepository(
     private companion object {
         const val TAG = HyperDuskKeys.TAG
         const val CLASS_ICON_CUSTOMIZER = "miui.content.res.IconCustomizer"
+        const val EXTRA_SHORTCUT_ID = "shortcut_id"
         val URI_SCREENS: Uri = Uri.parse("content://com.miui.home.launcher.settings/screens")
         val URI_FAVORITES: Uri = Uri.parse("content://com.miui.home.launcher.settings/favorites")
 

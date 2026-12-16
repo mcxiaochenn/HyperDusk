@@ -21,7 +21,7 @@ internal class EdgePullDownStateMachine(
 
     interface Listener {
         fun onHomeHorizontalSwipe(deltaPage: Int, uptimeMs: Long)
-        fun onActivated(side: Side, downX: Float, downY: Float, x: Float, y: Float)
+        fun onActivated(side: Side, downTimeMs: Long, downX: Float, downY: Float, x: Float, y: Float)
         fun onMove(x: Float, y: Float, vx: Float, vy: Float)
         fun onCommit(x: Float, y: Float, vx: Float, vy: Float)
         fun onCancel(reason: String)
@@ -30,6 +30,7 @@ internal class EdgePullDownStateMachine(
     private var state: State = State.IDLE
     private var activeSide: Side = Side.RIGHT
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var downTimeMs: Long = 0L
     private var downX: Float = 0f
     private var downY: Float = 0f
     private var velocityTracker: VelocityTracker? = null
@@ -72,6 +73,7 @@ internal class EdgePullDownStateMachine(
         resetSilent()
         val x = event.rawX
         val y = event.rawY
+        downTimeMs = event.downTime
         downX = x
         downY = y
         activePointerId = event.getPointerId(0)
@@ -133,7 +135,7 @@ internal class EdgePullDownStateMachine(
 
         if (upDy >= triggerSlopPx && upDy >= absDx * VERTICAL_DOMINANCE_RATIO) {
             state = State.ACTIVE
-            listener.onActivated(activeSide, downX, downY, x, y)
+            listener.onActivated(activeSide, downTimeMs, downX, downY, x, y)
         }
     }
 

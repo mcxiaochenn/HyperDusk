@@ -48,6 +48,7 @@ internal object SystemUiHooks {
         }
 
         val installed = AtomicBoolean(false)
+        IconPullDownShadeGuard.install(module, classLoader)
         module.hookMethod("systemui:$CLASS_APPLICATION#onCreate", target) { chain ->
             val result = chain.proceed()
             val app = chain.getThisObject() as? Application

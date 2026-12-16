@@ -84,13 +84,17 @@ internal class IconPullDownInputController(
 
             override fun onActivated(
                 side: EdgePullDownStateMachine.Side,
+                downTimeMs: Long,
                 downX: Float,
                 downY: Float,
                 x: Float,
                 y: Float,
             ) {
+                // 先开启通知栏/控制中心抑制守卫，消除与 pilferPointers 之间的竞态窗口
+                IconPullDownShadeGuard.onPullDownActive(downTimeMs)
                 val accepted = overlaySink?.onActivated(side, downX, downY, x, y) ?: false
                 if (!accepted) {
+                    IconPullDownShadeGuard.onPullDownRejected()
                     module.log(
                         Log.INFO,
                         TAG,
@@ -112,6 +116,7 @@ internal class IconPullDownInputController(
             }
 
             override fun onCommit(x: Float, y: Float, vx: Float, vy: Float) {
+                IconPullDownShadeGuard.onPullDownEnded()
                 module.log(
                     Log.INFO,
                     TAG,
@@ -121,6 +126,7 @@ internal class IconPullDownInputController(
             }
 
             override fun onCancel(reason: String) {
+                IconPullDownShadeGuard.onPullDownEnded()
                 module.log(
                     Log.INFO,
                     TAG,
