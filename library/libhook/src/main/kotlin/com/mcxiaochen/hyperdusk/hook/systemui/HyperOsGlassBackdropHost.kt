@@ -312,10 +312,10 @@ internal class HyperOsGlassBackdropHost(
             Kind.LABEL_BUBBLE -> {
                 if (isNightTheme) {
                     list.add(Point(0x24000000, BLEND_PLUS_DARKER))
-                    list.add(Point(0xA41C202A, BLEND_SRC_OVER))
+                    list.add(Point(0xA41C202A.toInt(), BLEND_SRC_OVER))
                 } else {
                     list.add(Point(0x12000000, BLEND_PLUS_DARKER))
-                    list.add(Point(0xC2F8FAFF, BLEND_SRC_OVER))
+                    list.add(Point(0xC2F8FAFF.toInt(), BLEND_SRC_OVER))
                 }
             }
         }
