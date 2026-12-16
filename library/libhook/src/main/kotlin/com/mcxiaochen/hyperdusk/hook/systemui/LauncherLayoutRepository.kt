@@ -828,11 +828,10 @@ internal class LauncherLayoutRepository(
         val normalized = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val normCanvas = Canvas(normalized)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val safePad = 1
         normCanvas.drawBitmap(
             raw,
             Rect(srcLeft, srcTop, srcRight, srcBottom),
-            Rect(safePad, safePad, sizePx - safePad, sizePx - safePad),
+            Rect(0, 0, sizePx, sizePx),
             paint,
         )
         raw.recycle()
@@ -861,6 +860,6 @@ internal class LauncherLayoutRepository(
         const val ITEM_TYPE_BIG_FOLDER_2X1 = 52
 
         const val ICON_CACHE_CAPACITY = 512
-        const val ICON_CACHE_PX = 144
+        const val ICON_CACHE_PX = 196
     }
 }

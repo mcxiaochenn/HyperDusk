@@ -15,7 +15,10 @@ import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
+import android.view.WindowManager
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
 import io.github.libxposed.api.XposedModule
 import java.util.concurrent.Executors
@@ -65,30 +68,29 @@ internal class WallpaperBlurEngine(
 
     /** 若缓存尚未就绪则异步触发补载；不阻塞主线程。 */
     fun ensureWarm() {
-        val dm = context.resources.displayMetrics
+        val (fullW, fullH) = readFullScreenSize()
         val cur = cacheRef.get()
-        if (cur == null || cur.screenW != dm.widthPixels || cur.screenH != dm.heightPixels) {
+        if (cur == null || cur.screenW != fullW || cur.screenH != fullH) {
             refreshAsync(force = false)
         }
     }
 
     /**
-     * 将屏幕坐标精确对齐的模糊壁纸 [BitmapShader] 绑定到目标 [paint]。
-     * 返回 `true` 表示当前已就绪真高斯模糊纹理；返回 `false` 时调用方回退至霜玻璃渐变。
+     * 返回已按当前视口尺寸与桌面页码对齐的模糊壁纸 [BitmapShader]（供 AGSL `RuntimeShader`
+     * 直接采样或 Canvas 兜底绘制）；未就绪时返回 `null`。
      */
-    fun bindBlurPaint(
-        paint: Paint,
+    fun getAlignedShader(
         viewW: Float,
         viewH: Float,
         pageIndex: Int,
         totalPages: Int,
-    ): Boolean {
-        val entry = cacheRef.get() ?: return false
-        if (entry.bitmap.isRecycled || viewW <= 1f || viewH <= 1f) return false
+    ): BitmapShader? {
+        val entry = cacheRef.get() ?: return null
+        if (entry.bitmap.isRecycled || viewW <= 1f || viewH <= 1f) return null
 
         val bw = entry.bitmap.width.toFloat().coerceAtLeast(1f)
         val bh = entry.bitmap.height.toFloat().coerceAtLeast(1f)
-        // 按高度等比填满视口，若原壁纸为多屏宽壁纸则按当前页码平滑计算视差水平偏移
+        // 按视口等比铺满，若原壁纸为多屏宽壁纸则按当前页码平滑计算视差水平偏移
         val scale = max(viewW / bw, viewH / bh)
         val scaledW = bw * scale
         val scaledH = bh * scale
@@ -106,7 +108,22 @@ internal class WallpaperBlurEngine(
         shaderMatrix.setScale(scale, scale)
         shaderMatrix.postTranslate(dx, dy)
         entry.shader.setLocalMatrix(shaderMatrix)
-        paint.shader = entry.shader
+        return entry.shader
+    }
+
+    /**
+     * 将屏幕坐标精确对齐的模糊壁纸 [BitmapShader] 绑定到目标 [paint]。
+     * 返回 `true` 表示当前已就绪真高斯模糊纹理；返回 `false` 时调用方回退至霜玻璃渐变。
+     */
+    fun bindBlurPaint(
+        paint: Paint,
+        viewW: Float,
+        viewH: Float,
+        pageIndex: Int,
+        totalPages: Int,
+    ): Boolean {
+        val shader = getAlignedShader(viewW, viewH, pageIndex, totalPages) ?: return false
+        paint.shader = shader
         return true
     }
 
@@ -150,12 +167,26 @@ internal class WallpaperBlurEngine(
         }
     }
 
-    private fun buildBlurredWallpaper(): BlurredWallpaper? {
+    private fun readFullScreenSize(): Pair<Int, Int> {
+        try {
+            val wm = context.getSystemService(WindowManager::class.java)
+            val bounds = wm?.currentWindowMetrics?.bounds
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() to bounds.height()
+            }
+        } catch (_: Throwable) {
+            // fallback to displayMetrics
+        }
         val dm = context.resources.displayMetrics
-        val screenW = min(dm.widthPixels, dm.heightPixels).coerceAtLeast(360)
-        val screenH = max(dm.widthPixels, dm.heightPixels).coerceAtLeast(640)
+        return dm.widthPixels to dm.heightPixels
+    }
 
-        val targetH = (screenH / DOWNSAMPLE_DIVISOR).coerceIn(280, 620)
+    private fun buildBlurredWallpaper(): BlurredWallpaper? {
+        val (fullW, fullH) = readFullScreenSize()
+        val screenW = min(fullW, fullH).coerceAtLeast(360)
+        val screenH = max(fullW, fullH).coerceAtLeast(640)
+
+        val targetH = (screenH / DOWNSAMPLE_DIVISOR).coerceIn(280, 664)
         val minTargetW = (screenW.toFloat() / screenH.toFloat() * targetH).roundToInt().coerceAtLeast(160)
         val maxTargetW = (minTargetW * 2.0f).roundToInt()
 
@@ -184,11 +215,8 @@ internal class WallpaperBlurEngine(
             Rect(0, top, srcW, top + cropH)
         }
         canvas.drawBitmap(source, srcRect, Rect(0, 0, dstW, dstH), paint)
-        if (source !== scaled && !source.isRecycled) {
-            // 仅回收自己解码出的临时位图；不回收系统 WallpaperManager 可能缓存的外部 Bitmap
-        }
 
-        // 执行两遍高质量线性时间 StackBlur，生成极其顺滑的 HyperOS 4 奶油高斯模糊效果
+        // 执行两遍高质量线性时间 StackBlur，生成极其顺滑的 HyperOS 4 奶油高斯散景
         applyStackBlurInPlace(scaled, STACK_BLUR_RADIUS)
         applyStackBlurInPlace(scaled, STACK_BLUR_PASS2_RADIUS)
 
@@ -196,8 +224,8 @@ internal class WallpaperBlurEngine(
         return BlurredWallpaper(
             bitmap = scaled,
             shader = shader,
-            screenW = dm.widthPixels,
-            screenH = dm.heightPixels,
+            screenW = fullW,
+            screenH = fullH,
         )
     }
 
@@ -208,13 +236,18 @@ internal class WallpaperBlurEngine(
             null
         } ?: return null
 
-        // 1. 优先读系统静态壁纸文件流（带 inSampleSize 降采样，低内存高可靠）
+        // 1. 优先读系统静态壁纸文件流（先读尺寸，Os.lseek 重置偏移后再按 inSampleSize 解码）
         try {
             wm.getWallpaperFile(WallpaperManager.FLAG_SYSTEM)?.use { pfd ->
                 val fd = pfd.fileDescriptor
                 val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFileDescriptor(fd, null, boundsOpts)
                 if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
+                    try {
+                        Os.lseek(fd, 0L, OsConstants.SEEK_SET)
+                    } catch (_: Throwable) {
+                        // 若管道不可 seek，后续自动走 Drawable 兜底
+                    }
                     var sample = 1
                     while (boundsOpts.outHeight / (sample * 2) >= reqH && boundsOpts.outWidth / (sample * 2) >= reqW) {
                         sample *= 2
@@ -452,8 +485,8 @@ internal class WallpaperBlurEngine(
     private companion object {
         const val TAG = HyperDuskKeys.TAG
         const val DOWNSAMPLE_DIVISOR = 4
-        // 1/4 分辨率下的双遍 StackBlur（等效全屏 ~30dp 柔和奶油级高斯模糊，绝无锐利线条穿透）
-        const val STACK_BLUR_RADIUS = 18
-        const val STACK_BLUR_PASS2_RADIUS = 10
+        // 1/4 分辨率下的双遍奶油 StackBlur（等效全屏 ~38dp 柔润高斯散景，彻底抹除锐利边缘）
+        const val STACK_BLUR_RADIUS = 22
+        const val STACK_BLUR_PASS2_RADIUS = 14
     }
 }

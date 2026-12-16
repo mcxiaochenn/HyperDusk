@@ -57,6 +57,7 @@ internal class IconPullDownOverlayManager(
     private val swipeSnapshotExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "hyperdusk-swipe-base").apply { isDaemon = true }
     }
+    private val glassShader = HyperOs4LiquidGlassShader(module)
 
     private var stageView: IconPullDownStageView? = null
     private var attached: Boolean = false
@@ -144,10 +145,8 @@ internal class IconPullDownOverlayManager(
             return false
         }
 
-        val dm = context.resources.displayMetrics
-        val screenW = dm.widthPixels.toFloat()
-        val screenH = dm.heightPixels.toFloat()
-        val density = dm.density
+        val (screenW, screenH) = readFullScreenSize()
+        val density = context.resources.displayMetrics.density
         val includeDock = readBooleanPref(HyperDuskKeys.PREF_ICON_PULLDOWN_INCLUDE_DOCK, false)
         val showBubble = readBooleanPref(HyperDuskKeys.PREF_ICON_PULLDOWN_LABEL_BUBBLE, true)
 
@@ -253,9 +252,8 @@ internal class IconPullDownOverlayManager(
     override fun onMove(x: Float, y: Float, vx: Float, vy: Float) {
         if (!attached) return
         val view = stageView ?: return
-        val dm = context.resources.displayMetrics
-        val screenW = dm.widthPixels.toFloat()
-        val density = dm.density
+        val (screenW, _) = readFullScreenSize()
+        val density = context.resources.displayMetrics.density
 
         val insideCluster = activeClusterBounds.contains(x, y)
         val outerEdgeMaxPx = PULLBACK_OUTER_EDGE_MAX_DP * density
@@ -480,6 +478,10 @@ internal class IconPullDownOverlayManager(
             cellW = (screenW - screenW * 0.072f) / totalCols,
             cellH = (screenH * 0.76f) / page.rows.coerceAtLeast(7),
         )
+        val startIconSizeRef = (
+            liveApps.firstOrNull()?.bounds?.let { IconPullDownStageView.iconGraphicRectFromCell(it).width() }
+                ?: min(grid.cellW * 0.712f, grid.cellH * 0.72f)
+            ).coerceAtLeast(48f)
 
         fun fallbackCellRect(cellX: Int, cellY: Int, spanX: Int = 1, spanY: Int = 1): Rect {
             val l = (grid.gridLeft + cellX * grid.cellW).toInt()
@@ -550,7 +552,11 @@ internal class IconPullDownOverlayManager(
                     val expectedRect = fallbackCellRect(slot.cellX, slot.cellY, slot.spanX, slot.spanY)
                     val liveFolder = consumeBestNode(liveFolders, slot.title, expectedRect)
                     val folderBounds = liveFolder?.bounds ?: expectedRect
-                    val startBackdrop = IconPullDownStageView.bigFolderBackdropRectFromCell(folderBounds)
+                    val startBackdrop = IconPullDownStageView.bigFolderBackdropRectFromSpan(
+                        cellBounds = folderBounds,
+                        spanX = slot.spanX,
+                        spanY = slot.spanY,
+                    )
 
                     val tLeft = metrics.bounds.left + slot.cellX * metrics.cellStepX
                     val tTop = metrics.bounds.top + compactRow * metrics.cellStepY
@@ -559,27 +565,67 @@ internal class IconPullDownOverlayManager(
                     val targetBackdrop = RectF(tLeft, tTop, tLeft + tWidth, tTop + tHeight)
                     backdrops.add(IconPullDownStageView.BigFolderBackdrop(startBackdrop, targetBackdrop, delay))
 
+                    // 按 HyperOS 4 实测比例统一 2×2 与 2×1 子图标尺寸与三列纵轴（481px: padX=28, sub=125, gap=25）
                     val isWideBar = slot.innerRows == 1
-                    val innerPadX = if (isWideBar) targetBackdrop.height() * 0.14f else targetBackdrop.width() * 0.082f
-                    val innerPadY = if (isWideBar) targetBackdrop.height() * 0.12f else targetBackdrop.height() * 0.082f
-                    val innerW = (targetBackdrop.width() - innerPadX * 2f).coerceAtLeast(16f)
-                    val innerH = (targetBackdrop.height() - innerPadY * 2f).coerceAtLeast(16f)
-                    val subCellW = innerW / slot.innerCols
-                    val subCellH = innerH / slot.innerRows
-                    val subIconSize = if (isWideBar) {
-                        min(subCellW * 0.82f, innerH * 0.94f)
+                    val targetPadX = targetBackdrop.width() * BIG_FOLDER_INNER_PAD_X_RATIO
+                    val targetSubSize = min(
+                        targetBackdrop.width() * BIG_FOLDER_SUB_ICON_RATIO,
+                        targetBackdrop.height() * (if (isWideBar) 0.74f else 0.28f),
+                    )
+                    val targetGapX = if (slot.innerCols > 1) {
+                        ((targetBackdrop.width() - targetPadX * 2f - slot.innerCols * targetSubSize) / (slot.innerCols - 1))
+                            .coerceAtLeast(2f)
                     } else {
-                        min(subCellW, subCellH) * 0.80f
+                        0f
+                    }
+                    val targetPadY = if (isWideBar) {
+                        ((targetBackdrop.height() - targetSubSize) * 0.5f).coerceAtLeast(2f)
+                    } else {
+                        targetBackdrop.height() * BIG_FOLDER_INNER_PAD_Y_RATIO
+                    }
+                    val targetGapY = if (slot.innerRows > 1) {
+                        ((targetBackdrop.height() - targetPadY * 2f - slot.innerRows * targetSubSize) / (slot.innerRows - 1))
+                            .coerceAtLeast(2f)
+                    } else {
+                        0f
                     }
 
-                    val startInnerPadX = if (isWideBar) startBackdrop.height() * 0.14f else startBackdrop.width() * 0.082f
-                    val startInnerPadY = if (isWideBar) startBackdrop.height() * 0.12f else startBackdrop.height() * 0.082f
-                    val startSubW = (startBackdrop.width() - startInnerPadX * 2f) / slot.innerCols
-                    val startSubH = (startBackdrop.height() - startInnerPadY * 2f) / slot.innerRows
-                    val startSubSize = if (isWideBar) {
-                        min(startSubW * 0.82f, (startBackdrop.height() - startInnerPadY * 2f) * 0.94f)
+                    val startPadX = startBackdrop.width() * BIG_FOLDER_INNER_PAD_X_RATIO
+                    val startSubSize = min(
+                        startBackdrop.width() * BIG_FOLDER_SUB_ICON_RATIO,
+                        startBackdrop.height() * (if (isWideBar) 0.74f else 0.28f),
+                    )
+                    val startGapX = if (slot.innerCols > 1) {
+                        ((startBackdrop.width() - startPadX * 2f - slot.innerCols * startSubSize) / (slot.innerCols - 1))
+                            .coerceAtLeast(2f)
                     } else {
-                        min(startSubW, startSubH) * 0.80f
+                        0f
+                    }
+                    val startPadY = if (isWideBar) {
+                        ((startBackdrop.height() - startSubSize) * 0.5f).coerceAtLeast(2f)
+                    } else {
+                        startBackdrop.height() * BIG_FOLDER_INNER_PAD_Y_RATIO
+                    }
+                    val startGapY = if (slot.innerRows > 1) {
+                        ((startBackdrop.height() - startPadY * 2f - slot.innerRows * startSubSize) / (slot.innerRows - 1))
+                            .coerceAtLeast(2f)
+                    } else {
+                        0f
+                    }
+
+                    fun subCellRect(
+                        backdrop: RectF,
+                        padX: Float,
+                        padY: Float,
+                        subSize: Float,
+                        gapX: Float,
+                        gapY: Float,
+                        col: Int,
+                        row: Int,
+                    ): RectF {
+                        val l = backdrop.left + padX + col * (subSize + gapX)
+                        val t = backdrop.top + padY + row * (subSize + gapY)
+                        return RectF(l, t, l + subSize, t + subSize)
                     }
 
                     val directApps = slot.directApps
@@ -592,23 +638,10 @@ internal class IconPullDownOverlayManager(
                         val startChildRect = if (liveChild != null) {
                             RectF(liveChild.bounds)
                         } else {
-                            val scx = startBackdrop.left + startInnerPadX + (col + 0.5f) * startSubW
-                            val scy = startBackdrop.top + startInnerPadY + (row + 0.5f) * startSubH
-                            RectF(
-                                scx - startSubSize / 2f,
-                                scy - startSubSize / 2f,
-                                scx + startSubSize / 2f,
-                                scy + startSubSize / 2f,
-                            )
+                            subCellRect(startBackdrop, startPadX, startPadY, startSubSize, startGapX, startGapY, col, row)
                         }
-
-                        val tcx = targetBackdrop.left + innerPadX + (col + 0.5f) * subCellW
-                        val tcy = targetBackdrop.top + innerPadY + (row + 0.5f) * subCellH
-                        val targetChildRect = RectF(
-                            tcx - subIconSize / 2f,
-                            tcy - subIconSize / 2f,
-                            tcx + subIconSize / 2f,
-                            tcy + subIconSize / 2f,
+                        val targetChildRect = subCellRect(
+                            targetBackdrop, targetPadX, targetPadY, targetSubSize, targetGapX, targetGapY, col, row,
                         )
 
                         sprites.add(
@@ -626,21 +659,11 @@ internal class IconPullDownOverlayManager(
                         val lastIdx = slot.capacity - 1
                         val col = lastIdx % slot.innerCols
                         val row = lastIdx / slot.innerCols
-                        val scx = startBackdrop.left + startInnerPadX + (col + 0.5f) * startSubW
-                        val scy = startBackdrop.top + startInnerPadY + (row + 0.5f) * startSubH
-                        val startOverflowRect = RectF(
-                            scx - startSubSize / 2f,
-                            scy - startSubSize / 2f,
-                            scx + startSubSize / 2f,
-                            scy + startSubSize / 2f,
+                        val startOverflowRect = subCellRect(
+                            startBackdrop, startPadX, startPadY, startSubSize, startGapX, startGapY, col, row,
                         )
-                        val tcx = targetBackdrop.left + innerPadX + (col + 0.5f) * subCellW
-                        val tcy = targetBackdrop.top + innerPadY + (row + 0.5f) * subCellH
-                        val targetOverflowRect = RectF(
-                            tcx - subIconSize / 2f,
-                            tcy - subIconSize / 2f,
-                            tcx + subIconSize / 2f,
-                            tcy + subIconSize / 2f,
+                        val targetOverflowRect = subCellRect(
+                            targetBackdrop, targetPadX, targetPadY, targetSubSize, targetGapX, targetGapY, col, row,
                         )
                         // HyperOS 4 大文件夹超限末格：2×2 渲染第 9~12（或 3~6）个真实子应用缩略图标
                         val overflowPreviews = slot.children
@@ -702,6 +725,8 @@ internal class IconPullDownOverlayManager(
             sprites = sprites,
             bigFolderBackdrops = backdrops,
             clusterBounds = metrics.bounds,
+            startIconSizeRef = startIconSizeRef,
+            targetIconSizeRef = metrics.iconSize,
             hitCellStep = min(metrics.cellStepX, metrics.cellStepY),
             showLabelBubble = showBubble,
         )
@@ -773,6 +798,7 @@ internal class IconPullDownOverlayManager(
             )
         }
 
+        val startIconSizeRef = sprites.firstOrNull()?.startRect?.width()?.coerceAtLeast(48f) ?: metrics.iconSize
         return IconPullDownStageView.StagePlan(
             isOpenFolderMode = true,
             side = side,
@@ -781,6 +807,8 @@ internal class IconPullDownOverlayManager(
             sprites = sprites,
             bigFolderBackdrops = emptyList(),
             clusterBounds = metrics.bounds,
+            startIconSizeRef = startIconSizeRef,
+            targetIconSizeRef = metrics.iconSize,
             hitCellStep = min(metrics.cellStepX, metrics.cellStepY),
             showLabelBubble = showBubble,
         )
@@ -897,6 +925,7 @@ internal class IconPullDownOverlayManager(
                 }
             },
             wallpaperBlurEngine = wallpaperBlurEngine,
+            glassShader = glassShader,
         )
         stageView = view
         return view
@@ -971,6 +1000,19 @@ internal class IconPullDownOverlayManager(
         }
     }
 
+    private fun readFullScreenSize(): Pair<Float, Float> {
+        try {
+            val bounds = windowManager?.currentWindowMetrics?.bounds
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width().toFloat() to bounds.height().toFloat()
+            }
+        } catch (_: Throwable) {
+            // fallback
+        }
+        val dm = context.resources.displayMetrics
+        return dm.widthPixels.toFloat() to dm.heightPixels.toFloat()
+    }
+
     private fun buildLayoutParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.MATCH_PARENT,
@@ -984,8 +1026,31 @@ internal class IconPullDownOverlayManager(
     ).apply {
         gravity = Gravity.TOP or Gravity.START
         title = WINDOW_TITLE
+        alpha = 1.0f
+        // 取消系统栏内边距裁切，确保窗口 Frame 严格等于完整物理屏幕（如 1220×2656），与壁纸与桌面 0px 对齐
+        fitInsetsTypes = 0
         layoutInDisplayCutoutMode =
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        // 依托 com.android.systemui 的 INTERNAL_SYSTEM_WINDOW 权限声明 TRUSTED_OVERLAY，
+        // 彻底解除 DisplayPolicy 对 NOT_TOUCHABLE 悬浮窗的 alpha=0.8 强行压暗与壁纸穿透！
+        applyTrustedOverlayFlag(this)
+    }
+
+    private fun applyTrustedOverlayFlag(params: WindowManager.LayoutParams) {
+        try {
+            val m = WindowManager.LayoutParams::class.java.getMethod("setTrustedOverlay")
+            m.invoke(params)
+            return
+        } catch (_: Throwable) {
+            // fallback to privateFlags bitfield
+        }
+        try {
+            val f = WindowManager.LayoutParams::class.java.getField("privateFlags")
+            val cur = f.getInt(params)
+            f.setInt(params, cur or PRIVATE_FLAG_TRUSTED_OVERLAY)
+        } catch (t: Throwable) {
+            module.log(Log.WARN, TAG, "icon_pulldown: setTrustedOverlay failed, window may clamp to alpha=0.8", t)
+        }
     }
 
     private fun launchAppSafe(app: LauncherAppItem) {
@@ -1057,8 +1122,13 @@ internal class IconPullDownOverlayManager(
         const val HEARTBEAT_INTERVAL_MS = 4_000L
         const val ALPHA_THROTTLE_STEP = 0.05f
 
-        const val PULLBACK_OUTER_EDGE_MAX_DP = 20f
-        const val PULLBACK_OUTER_GUTTER_GAP_DP = 2f
+        const val PRIVATE_FLAG_TRUSTED_OVERLAY = 0x20000000
+        const val BIG_FOLDER_INNER_PAD_X_RATIO = 0.0582f
+        const val BIG_FOLDER_INNER_PAD_Y_RATIO = 0.0600f
+        const val BIG_FOLDER_SUB_ICON_RATIO = 0.2599f
+
+        const val PULLBACK_OUTER_EDGE_MAX_DP = IconPullDownStageView.TRIGGER_SIDE_GUTTER_DP
+        const val PULLBACK_OUTER_GUTTER_GAP_DP = 4f
         const val PULLBACK_EDGE_DEADZONE_DP = 36f
         const val PULLBACK_BELOW_BUFFER_DP = 18f
         const val PULLBACK_BELOW_DEADZONE_DP = 14f
