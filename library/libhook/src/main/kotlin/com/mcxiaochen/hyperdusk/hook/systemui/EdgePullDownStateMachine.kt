@@ -92,13 +92,18 @@ internal class EdgePullDownStateMachine(
             activeSide = side
             obtainVelocityTracker().addMovement(event)
         } else {
-            // 非边缘起手只做轻量横滑翻页旁路检测（不调用 canStart，零额外 IPC）
+            // 非边缘起手同样采样轻量 VelocityTracker，以捕捉单手轻快 Fling 翻页（零额外 IPC）
             state = State.SWIPE_TRACKING
+            obtainVelocityTracker().addMovement(event)
         }
     }
 
     private fun handleMove(event: MotionEvent, density: Float) {
-        if (state == State.IDLE || state == State.SWIPE_TRACKING) return
+        if (state == State.IDLE) return
+        if (state == State.SWIPE_TRACKING) {
+            velocityTracker?.addMovement(event)
+            return
+        }
         val idx = event.findPointerIndex(activePointerId)
         if (idx < 0) {
             if (state == State.ACTIVE) resetWithCancel("pointer_lost") else resetSilent()
@@ -126,9 +131,8 @@ internal class EdgePullDownStateMachine(
         val abortSlopPx = HORIZONTAL_ABORT_DP * density
         val triggerSlopPx = TRIGGER_UP_DP * density
 
-        // 横滑或向下滑立即放行，绝不抢占侧滑返回或翻页；并转为横滑观察态以记录翻页方向
+        // 横滑或向下滑立即放行，绝不抢占侧滑返回或翻页；保留 VelocityTracker 供抬手判定翻页方向与速度
         if (dy > abortSlopPx || (absDx >= abortSlopPx && absDx > upDy)) {
-            recycleVelocityTracker()
             state = State.SWIPE_TRACKING
             return
         }
@@ -158,13 +162,26 @@ internal class EdgePullDownStateMachine(
             }
 
             State.SWIPE_TRACKING -> {
+                val vt = velocityTracker
+                var vx = 0f
+                if (vt != null) {
+                    vt.addMovement(event)
+                    vt.computeCurrentVelocity(1000, MAX_VELOCITY_PX)
+                    vx = vt.getXVelocity(activePointerId)
+                }
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
                 val absDx = abs(dx)
                 val absDy = abs(dy)
                 val minSwipePx = PAGE_SWIPE_MIN_DP * density
+                val minFlingDxPx = PAGE_FLING_MIN_DP * density
+                val isHorizontalDominant = absDx >= absDy * PAGE_SWIPE_RATIO
+                val isPageSwipe = isHorizontalDominant && (
+                    absDx >= minSwipePx ||
+                        (absDx >= minFlingDxPx && abs(vx) >= PAGE_FLING_MIN_VELOCITY_PX)
+                    )
                 resetSilent()
-                if (absDx >= minSwipePx && absDx >= absDy * PAGE_SWIPE_RATIO && canStart()) {
+                if (isPageSwipe && canStart()) {
                     // 手指向左划 (dx < 0) 翻往下一页 (+1)，向右划 (dx > 0) 翻往上一页 (-1)
                     val deltaPage = if (dx < 0f) 1 else -1
                     listener.onHomeHorizontalSwipe(deltaPage, SystemClock.uptimeMillis())
@@ -211,8 +228,10 @@ internal class EdgePullDownStateMachine(
         const val TRIGGER_UP_DP = 22f
         const val VERTICAL_DOMINANCE_RATIO = 1.25f
 
-        const val PAGE_SWIPE_MIN_DP = 68f
-        const val PAGE_SWIPE_RATIO = 1.35f
+        const val PAGE_SWIPE_MIN_DP = 42f
+        const val PAGE_FLING_MIN_DP = 22f
+        const val PAGE_FLING_MIN_VELOCITY_PX = 450f
+        const val PAGE_SWIPE_RATIO = 1.20f
         const val MAX_VELOCITY_PX = 14_000f
     }
 }

@@ -2,14 +2,21 @@ package com.mcxiaochen.hyperdusk.hook.systemui
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -24,6 +31,7 @@ import com.mcxiaochen.hyperdusk.hook.core.findClassOrNull
 import com.mcxiaochen.hyperdusk.hook.core.findMethodOrNull
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
+import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -71,7 +79,13 @@ internal class LauncherLayoutRepository(
     private val iconCustomizerInit = AtomicBoolean(false)
 
     @Volatile
-    private var getCustomizedIconMethod: Method? = null
+    private var getHyperIcon6Method: Method? = null
+
+    @Volatile
+    private var getCustomizedIcon6Method: Method? = null
+
+    @Volatile
+    private var getCustomizedIcon4Method: Method? = null
 
     @Volatile
     private var generateIconStyleMethod: Method? = null
@@ -97,12 +111,23 @@ internal class LauncherLayoutRepository(
         return current
     }
 
-    /** 优先命中缓存，偶发未命中时即时同步加载并写入缓存，彻底杜绝单字占位。 */
+    /** 优先命中缓存，偶发未命中时即时同步加载并写入缓存，彻底杜绝单字占位（日历按当日键自动刷新）。 */
     fun getOrLoadIcon(app: LauncherAppItem): StyledIcon? {
-        iconCache.get(app.iconCacheKey)?.let { return it }
+        val key = cacheKeyFor(app)
+        iconCache.get(key)?.let { return it }
         val loaded = loadStyledIcon(context.packageManager, app) ?: return null
-        iconCache.put(app.iconCacheKey, loaded)
+        iconCache.put(key, loaded)
         return loaded
+    }
+
+    private fun cacheKeyFor(app: LauncherAppItem): String {
+        if (app.packageName == PKG_CALENDAR) {
+            val cal = Calendar.getInstance()
+            val y = cal.get(Calendar.YEAR)
+            val d = cal.get(Calendar.DAY_OF_YEAR)
+            return "${app.iconCacheKey}|cal:$y-$d"
+        }
+        return app.iconCacheKey
     }
 
     /** 按应用标题在指定屏（优先）或全局快照中反查 [LauncherAppItem]。 */
@@ -194,7 +219,7 @@ internal class LauncherLayoutRepository(
                     TAG,
                     "icon_pulldown: launcher layout loaded (pages=${loaded.pages.size}, slots=$totalSlots, " +
                         "dock=${loaded.dockApps.size}, icons=$cachedCount, blobs=${shortcutIconBlobs.size}, " +
-                        "customizer=${getCustomizedIconMethod != null})",
+                        "hyperIcon6=${getHyperIcon6Method != null}, custom6=${getCustomizedIcon6Method != null})",
                 )
                 mainHandler.post { onDataChanged?.invoke() }
             } catch (t: Throwable) {
@@ -213,7 +238,18 @@ internal class LauncherLayoutRepository(
             module.log(Log.INFO, TAG, "icon_pulldown: IconCustomizer not found, using G2 squircle fallback")
             return
         }
-        getCustomizedIconMethod = cls.findMethodOrNull(
+        val sixArgParams = arrayOf<Class<*>>(
+            Context::class.java,
+            String::class.java,
+            String::class.java,
+            Int::class.javaPrimitiveType!!,
+            ApplicationInfo::class.java,
+            Boolean::class.javaPrimitiveType!!,
+        )
+        // HyperOS 4 官方总入口：依次走 MarketIconCustomizer -> 多层 AdaptiveIcon 主题 -> className=null 包级回退
+        getHyperIcon6Method = cls.findMethodOrNull("getIcon", sixArgParams)
+        getCustomizedIcon6Method = cls.findMethodOrNull("getCustomizedIcon", sixArgParams)
+        getCustomizedIcon4Method = cls.findMethodOrNull(
             "getCustomizedIcon",
             arrayOf(Context::class.java, String::class.java, String::class.java, Drawable::class.java),
         )
@@ -472,13 +508,14 @@ internal class LauncherLayoutRepository(
 
         var count = 0
         for (app in allApps.values) {
-            if (iconCache.get(app.iconCacheKey) != null) {
+            val key = cacheKeyFor(app)
+            if (iconCache.get(key) != null) {
                 count++
                 continue
             }
             val styled = loadStyledIcon(pm, app)
             if (styled != null) {
-                iconCache.put(app.iconCacheKey, styled)
+                iconCache.put(key, styled)
                 count++
             }
         }
@@ -533,50 +570,162 @@ internal class LauncherLayoutRepository(
             }
         }
 
-        // 3. 普通应用：优先走与系统桌面同源的 LauncherApps#resolveActivity，再兜底 PackageManager
+        // 3. 系统日历实时当天星期与日期图标（彻底替换静态旧底图「周二 24」）
+        if (app.packageName == PKG_CALENDAR) {
+            return renderDynamicCalendarIcon(ICON_CACHE_PX)
+        }
+
+        // 4. 普通与系统应用：优先走 HyperOS 4 官方 6 参 IconCustomizer.getIcon 总入口
+        //    （完整命中 MarketIconCustomizer + 多层主题 AdaptiveIcon + className=null 包级主题图标，
+        //     彻底还原录音机黑底声波、时钟黑表盘、相册七彩花瓣等原生 HyperOS 4 主题图标）
         var pkg = app.packageName
         var cls: String? = null
-        val densityDpi = context.resources.displayMetrics.densityDpi
-        val rawDrawable: Drawable? = try {
-            val component = parsedIntent?.component
+        val component = parsedIntent?.component
+        if (component != null) {
+            pkg = component.packageName
+            cls = component.className
+        }
+
+        val activityInfo: ActivityInfo? = try {
             if (component != null) {
-                pkg = component.packageName
-                cls = component.className
-            }
-            val fromLauncherApps = if (parsedIntent != null && launcherApps != null) {
-                try {
-                    launcherApps.resolveActivity(parsedIntent, Process.myUserHandle())?.getIcon(densityDpi)
-                } catch (_: Throwable) {
-                    null
-                }
+                pm.getActivityInfo(component, 0)
+            } else if (parsedIntent != null) {
+                pm.resolveActivity(parsedIntent, 0)?.activityInfo
             } else {
                 null
             }
-            fromLauncherApps ?: if (component != null) {
-                pm.getActivityIcon(component)
+        } catch (_: Throwable) {
+            null
+        }
+        val appInfo: ApplicationInfo? = activityInfo?.applicationInfo ?: try {
+            pm.getApplicationInfo(pkg, 0)
+        } catch (_: Throwable) {
+            null
+        }
+        val iconResId = activityInfo?.iconResource?.takeIf { it != 0 } ?: (appInfo?.icon ?: 0)
+        val isPkgIcon = activityInfo == null || activityInfo.icon == 0
+
+        val hyperDr = tryGetHyperOsIcon6(pkg, cls, iconResId, appInfo, isPkgIcon)
+            ?: tryGetHyperOsIcon6(pkg, null, appInfo?.icon ?: iconResId, appInfo, true)
+        if (hyperDr != null) {
+            return wrapResolvedDrawable(hyperDr)
+        }
+
+        // 5. 次选：系统原生 ActivityInfo.loadIcon(pm)（经 MIUI ApplicationPackageManager 主题管线）
+        val pmLoadedDr: Drawable? = try {
+            activityInfo?.loadIcon(pm)
+        } catch (_: Throwable) {
+            null
+        } ?: try {
+            val densityDpi = context.resources.displayMetrics.densityDpi
+            if (parsedIntent != null && launcherApps != null) {
+                launcherApps.resolveActivity(parsedIntent, Process.myUserHandle())?.getIcon(densityDpi)
             } else {
-                pm.getApplicationIcon(app.packageName)
+                null
             }
         } catch (_: Throwable) {
+            null
+        } ?: try {
+            if (component != null) pm.getActivityIcon(component) else pm.getApplicationIcon(pkg)
+        } catch (_: Throwable) {
             try {
-                pm.getApplicationIcon(app.packageName)
+                pm.getApplicationIcon(pkg)
             } catch (_: Throwable) {
                 null
             }
         }
 
-        // 4. 通过 HyperOS 4 原生 IconCustomizer 施加当前主题风格与超椭圆遮罩，并做透明留边归一化
-        val customDr = tryGetHyperOsCustomizedIcon(pkg, cls, rawDrawable)
-        if (customDr != null) {
-            return StyledIcon(drawableToNormalizedBitmap(customDr, ICON_CACHE_PX), isPreStyled = true)
+        // 6. 兜底 4 参 IconCustomizer（先按包级 className=null 查主题，再兜底原图样式化）
+        val customPkgDr = tryGetHyperOsCustomizedIcon4(pkg, null, pmLoadedDr)
+        if (customPkgDr != null) {
+            return wrapResolvedDrawable(customPkgDr)
         }
-        val base = rawDrawable ?: return null
+        val base = pmLoadedDr ?: return null
         val generated = tryStyleShortcutDrawable(base)
         return if (generated != null) {
-            StyledIcon(drawableToNormalizedBitmap(generated, ICON_CACHE_PX), isPreStyled = true)
+            wrapResolvedDrawable(generated)
         } else {
             StyledIcon(drawableToNormalizedBitmap(base, ICON_CACHE_PX), isPreStyled = false)
         }
+    }
+
+    /** 将系统/主题返回的 Drawable 统一转换为归一化位图，并准确区分是否已带超椭圆透明裁切。 */
+    private fun wrapResolvedDrawable(drawable: Drawable): StyledIcon {
+        val bmp = drawableToNormalizedBitmap(drawable, ICON_CACHE_PX)
+        val alreadyClipped = drawable !is AdaptiveIconDrawable && hasTransparentCorners(bmp)
+        return StyledIcon(bmp, isPreStyled = alreadyClipped)
+    }
+
+    /** 按 HyperOS 4 视觉语言实时渲染当天「周X / 日」日历图标（跨零点自动刷新）。 */
+    private fun renderDynamicCalendarIcon(sizePx: Int): StyledIcon {
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, sizePx.toFloat(),
+                Color.rgb(252, 253, 255),
+                Color.rgb(239, 242, 249),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, sizePx.toFloat(), sizePx.toFloat(), bgPaint)
+
+        val cal = Calendar.getInstance()
+        val weekNames = arrayOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
+        val dowIdx = (cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY).coerceIn(0, 6)
+        val weekText = weekNames[dowIdx]
+        val dayText = cal.get(Calendar.DAY_OF_MONTH).toString()
+
+        val weekPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(68, 120, 245)
+            textSize = sizePx * 0.21f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(26, 28, 34)
+            textSize = sizePx * 0.48f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+
+        val cx = sizePx * 0.5f
+        val weekCenterY = sizePx * 0.27f
+        val weekBaseline = weekCenterY - (weekPaint.descent() + weekPaint.ascent()) * 0.5f
+        canvas.drawText(weekText, cx, weekBaseline, weekPaint)
+
+        val dayCenterY = sizePx * 0.65f
+        val dayBaseline = dayCenterY - (dayPaint.descent() + dayPaint.ascent()) * 0.5f
+        canvas.drawText(dayText, cx, dayBaseline, dayPaint)
+
+        return StyledIcon(bmp, isPreStyled = false)
+    }
+
+    private fun tryGetHyperOsIcon6(
+        pkg: String,
+        cls: String?,
+        resId: Int,
+        appInfo: ApplicationInfo?,
+        isPackageIcon: Boolean,
+    ): Drawable? {
+        if (appInfo == null) return null
+        val m6 = getHyperIcon6Method
+        if (m6 != null) {
+            try {
+                (m6.invoke(null, context, pkg, cls, resId, appInfo, isPackageIcon) as? Drawable)?.let { return it }
+            } catch (_: Throwable) {
+                // fall through
+            }
+        }
+        val c6 = getCustomizedIcon6Method
+        if (c6 != null) {
+            try {
+                (c6.invoke(null, context, pkg, cls, resId, appInfo, isPackageIcon) as? Drawable)?.let { return it }
+            } catch (_: Throwable) {
+                // fall through
+            }
+        }
+        return null
     }
 
     private fun loadDeepShortcutDrawable(pkg: String, shortcutId: String): Drawable? {
@@ -611,8 +760,8 @@ internal class LauncherLayoutRepository(
         }
     }
 
-    private fun tryGetHyperOsCustomizedIcon(pkg: String, cls: String?, original: Drawable?): Drawable? {
-        val m = getCustomizedIconMethod ?: return null
+    private fun tryGetHyperOsCustomizedIcon4(pkg: String, cls: String?, original: Drawable?): Drawable? {
+        val m = getCustomizedIcon4Method ?: return null
         return try {
             m.invoke(null, context, pkg, cls, original) as? Drawable
         } catch (_: Throwable) {
@@ -696,6 +845,7 @@ internal class LauncherLayoutRepository(
     private companion object {
         const val TAG = HyperDuskKeys.TAG
         const val CLASS_ICON_CUSTOMIZER = "miui.content.res.IconCustomizer"
+        const val PKG_CALENDAR = "com.android.calendar"
         const val EXTRA_SHORTCUT_ID = "shortcut_id"
         val URI_SCREENS: Uri = Uri.parse("content://com.miui.home.launcher.settings/screens")
         val URI_FAVORITES: Uri = Uri.parse("content://com.miui.home.launcher.settings/favorites")

@@ -19,6 +19,7 @@ import com.mcxiaochen.hyperdusk.config.HomeBridgeContract
 import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
 import com.mcxiaochen.hyperdusk.config.HyperDuskPrefs
 import io.github.libxposed.api.XposedModule
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -36,6 +37,7 @@ internal class IconPullDownOverlayManager(
     private val context: Context,
     private val repository: LauncherLayoutRepository,
     private val homeBridge: SystemServerHomeBridge,
+    private val wallpaperBlurEngine: WallpaperBlurEngine,
 ) : IconPullDownInputController.OverlaySink {
 
     private data class LearnedDesktopGrid(
@@ -52,15 +54,20 @@ internal class IconPullDownOverlayManager(
     private val launcherApps: LauncherApps? =
         context.getSystemService(LauncherApps::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val swipeSnapshotExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "hyperdusk-swipe-base").apply { isDaemon = true }
+    }
 
-    private var stageContainer: IconPullDownStageContainer? = null
-    private val stageView: IconPullDownStageView?
-        get() = stageContainer?.stageView
+    private var stageView: IconPullDownStageView? = null
     private var attached: Boolean = false
     private var lastAppliedLauncherAlpha: Float = 1f
 
-    // ---- 切屏防旧页状态 ----
+    // ---- 切屏防旧页状态（含翻页基准页快照，彻底消除动画未结束即触发旧页） ----
     private var lastConfirmedPageIndex: Int = -1
+
+    @Volatile
+    private var swipeBasePageIndex: Int = -1
+    private var swipeEpochMs: Long = 0L
     private var lastHorizontalSwipeMs: Long = 0L
     private var pendingSwipeDelta: Int = 0
     private var learnedGrid: LearnedDesktopGrid? = null
@@ -88,6 +95,24 @@ internal class IconPullDownOverlayManager(
             pendingSwipeDelta += deltaPage
         } else {
             pendingSwipeDelta = deltaPage
+            swipeEpochMs = uptimeMs
+            if (lastConfirmedPageIndex >= 0) {
+                swipeBasePageIndex = lastConfirmedPageIndex
+            } else {
+                // 首次/切回桌面后首次翻页：抬手 0ms 瞬间异步快照翻页前语义页码（~4ms，不阻塞主线程）
+                swipeBasePageIndex = -1
+                val epoch = uptimeMs
+                swipeSnapshotExecutor.execute {
+                    val scene = homeBridge.queryLiveScene()
+                    if (scene.bridgeAvailable &&
+                        scene.mode == HomeBridgeContract.SCENE_WORKSPACE &&
+                        swipeEpochMs == epoch &&
+                        swipeBasePageIndex < 0
+                    ) {
+                        swipeBasePageIndex = scene.pageIndex
+                    }
+                }
+            }
         }
         lastHorizontalSwipeMs = uptimeMs
     }
@@ -131,10 +156,15 @@ internal class IconPullDownOverlayManager(
         var useLiveWorkspaceNodes = true
 
         if (liveScene.mode == HomeBridgeContract.SCENE_WORKSPACE) {
-            // 检测切屏后 SemanticsPauseManager 延迟导致的旧页残留
-            val recentSwipe = (nowMs - lastHorizontalSwipeMs) <= STALE_PAGE_WINDOW_MS && pendingSwipeDelta != 0
-            if (recentSwipe && lastConfirmedPageIndex >= 0 && liveScene.pageIndex == lastConfirmedPageIndex) {
-                val predicted = (lastConfirmedPageIndex + pendingSwipeDelta)
+            // 检测翻页动画未结束 / SemanticsPauseManager 延迟导致的旧页残留
+            val dtSinceSwipe = nowMs - lastHorizontalSwipeMs
+            val recentSwipe = dtSinceSwipe <= STALE_PAGE_WINDOW_MS && pendingSwipeDelta != 0
+            val basePage = if (swipeBasePageIndex >= 0) swipeBasePageIndex else lastConfirmedPageIndex
+            val isStaleKnownBase = recentSwipe && basePage >= 0 && liveScene.pageIndex == basePage
+            val isStaleFirstSwipe = recentSwipe && basePage < 0 && dtSinceSwipe <= FIRST_SWIPE_BLIND_WINDOW_MS
+            if (isStaleKnownBase || isStaleFirstSwipe) {
+                val originPage = if (basePage >= 0) basePage else liveScene.pageIndex
+                val predicted = (originPage + pendingSwipeDelta)
                     .coerceIn(0, (snapshot.pages.size - 1).coerceAtLeast(0))
                 if (predicted != liveScene.pageIndex) {
                     effectivePageIndex = predicted
@@ -143,7 +173,7 @@ internal class IconPullDownOverlayManager(
                         Log.INFO,
                         TAG,
                         "icon_pulldown: corrected stale semantics page ${liveScene.pageIndex + 1} -> ${predicted + 1} " +
-                            "(swipeDelta=$pendingSwipeDelta, dt=${nowMs - lastHorizontalSwipeMs}ms)",
+                            "(base=${basePage + 1}, swipeDelta=$pendingSwipeDelta, dt=${dtSinceSwipe}ms)",
                     )
                 }
             } else {
@@ -151,6 +181,7 @@ internal class IconPullDownOverlayManager(
                 updateLearnedGridFromLiveScene(liveScene, snapshot.pages.getOrNull(liveScene.pageIndex))
             }
             lastConfirmedPageIndex = effectivePageIndex
+            swipeBasePageIndex = -1
             pendingSwipeDelta = 0
         }
 
@@ -190,11 +221,10 @@ internal class IconPullDownOverlayManager(
             return false
         }
 
-        val container = ensureContainer()
-        if (!attachWindow(container)) {
+        val view = ensureView()
+        if (!attachWindow(view)) {
             return false
         }
-        val view = container.stageView
 
         activeSide = side
         gestureDownY = downY
@@ -667,6 +697,8 @@ internal class IconPullDownOverlayManager(
         return IconPullDownStageView.StagePlan(
             isOpenFolderMode = false,
             side = side,
+            pageIndex = pageIndex,
+            totalPages = snapshot.pages.size.coerceAtLeast(1),
             sprites = sprites,
             bigFolderBackdrops = backdrops,
             clusterBounds = metrics.bounds,
@@ -744,6 +776,8 @@ internal class IconPullDownOverlayManager(
         return IconPullDownStageView.StagePlan(
             isOpenFolderMode = true,
             side = side,
+            pageIndex = lastConfirmedPageIndex.coerceAtLeast(0),
+            totalPages = snapshot.pages.size.coerceAtLeast(1),
             sprites = sprites,
             bigFolderBackdrops = emptyList(),
             clusterBounds = metrics.bounds,
@@ -849,9 +883,9 @@ internal class IconPullDownOverlayManager(
 
     // ==================== 窗口、跨图层透明度融合与心跳保活 ====================
 
-    private fun ensureContainer(): IconPullDownStageContainer {
-        stageContainer?.let { return it }
-        val container = IconPullDownStageContainer(
+    private fun ensureView(): IconPullDownStageView {
+        stageView?.let { return it }
+        val view = IconPullDownStageView(
             context = context,
             callbacks = object : IconPullDownStageView.Callbacks {
                 override fun onHoverTargetChanged(target: IconPullDownStageView.StageTarget?) {
@@ -862,9 +896,10 @@ internal class IconPullDownOverlayManager(
                     applyLauncherAlphaThrottled(alpha)
                 }
             },
+            wallpaperBlurEngine = wallpaperBlurEngine,
         )
-        stageContainer = container
-        return container
+        stageView = view
+        return view
     }
 
     private fun applyLauncherAlphaThrottled(rawAlpha: Float) {
@@ -903,15 +938,15 @@ internal class IconPullDownOverlayManager(
         mainHandler.removeCallbacks(heartbeatRunnable)
     }
 
-    private fun attachWindow(container: IconPullDownStageContainer): Boolean {
+    private fun attachWindow(view: IconPullDownStageView): Boolean {
         val wm = windowManager ?: return false
         val params = buildLayoutParams()
         return try {
             if (!attached) {
-                wm.addView(container, params)
+                wm.addView(view, params)
                 attached = true
             } else {
-                wm.updateViewLayout(container, params)
+                wm.updateViewLayout(view, params)
             }
             true
         } catch (t: Throwable) {
@@ -924,11 +959,10 @@ internal class IconPullDownOverlayManager(
     private fun detachWindow() {
         stopHeartbeat()
         val wm = windowManager ?: return
-        val container = stageContainer ?: return
+        val view = stageView ?: return
         if (!attached) return
         try {
-            container.glassHost.releaseAll()
-            wm.removeViewImmediate(container)
+            wm.removeViewImmediate(view)
         } catch (_: Throwable) {
             // ignore
         } finally {
@@ -1017,8 +1051,9 @@ internal class IconPullDownOverlayManager(
         const val WINDOW_TITLE = "HyperDuskIconPullDownStage"
         const val EXTRA_SHORTCUT_ID = "shortcut_id"
 
-        const val SWIPE_ACCUMULATE_WINDOW_MS = 450L
-        const val STALE_PAGE_WINDOW_MS = 650L
+        const val SWIPE_ACCUMULATE_WINDOW_MS = 1_200L
+        const val STALE_PAGE_WINDOW_MS = 1_400L
+        const val FIRST_SWIPE_BLIND_WINDOW_MS = 950L
         const val HEARTBEAT_INTERVAL_MS = 4_000L
         const val ALPHA_THROTTLE_STEP = 0.05f
 

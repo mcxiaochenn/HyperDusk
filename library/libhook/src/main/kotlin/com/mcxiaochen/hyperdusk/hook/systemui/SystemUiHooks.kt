@@ -58,9 +58,11 @@ internal object SystemUiHooks {
                     try {
                         val repo = LauncherLayoutRepository(module, app)
                         repo.startAndWarmup()
+                        val wallpaperBlur = WallpaperBlurEngine(module, app)
+                        wallpaperBlur.startAndWarmup()
                         val bridge = SystemServerHomeBridge(module)
                         val ping = bridge.ping()
-                        val manager = IconPullDownOverlayManager(module, app, repo, bridge)
+                        val manager = IconPullDownOverlayManager(module, app, repo, bridge, wallpaperBlur)
                         val controller = IconPullDownInputController(module, app, classLoader)
                         controller.overlaySink = manager
                         if (controller.start()) {

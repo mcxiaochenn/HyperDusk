@@ -12,7 +12,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
-import android.widget.FrameLayout
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -20,52 +19,19 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 /**
- * 双层硬件合成舞台容器：
- *  - 底层：由 [HyperOsGlassBackdropHost] 驱动的 HyperOS 4 原生透窗液态玻璃（`PassWindowBlur` + `MiGlass`）池化子 View；
- *  - 顶层：[IconPullDownStageView] 120fps 物理弹簧图标层（高清主题图标、3×3 小文件夹微缩阵、2×2 超限预览、胶囊文字）。
- */
-internal class IconPullDownStageContainer(
-    context: Context,
-    callbacks: IconPullDownStageView.Callbacks,
-) : FrameLayout(context) {
-
-    val glassHost = HyperOsGlassBackdropHost(this)
-    val stageView = IconPullDownStageView(context, callbacks, glassHost)
-
-    init {
-        clipChildren = false
-        clipToPadding = false
-        addView(
-            stageView,
-            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
-        )
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        glassHost.onAttachedToWindow()
-    }
-
-    override fun onDetachedFromWindow() {
-        glassHost.onDetachedFromWindow()
-        super.onDetachedFromWindow()
-    }
-}
-
-/**
- * ColorOS 14 交互 + HyperOS 4 原生液态玻璃美学的 120fps 物理弹簧聚拢舞台视图。
+ * ColorOS 14 交互 + HyperOS 4 液态玻璃美学的单一画布 120fps 物理弹簧聚拢舞台视图。
  *
- * 核心特性：
- *  - **120fps 连续物理弹簧引擎（RK4 步进）**：无固定时长跳变，随时可打断、可 1:1 跟手回退并继承释放速度；
- *  - **跨图层柔和融合**：在 `progress ∈ [0, 0.24]` 区间与底层 `com.miui.home` `SurfaceControl` 透明度连续联动，
- *    让小组件、图标文字与 Dock 无缝淡入淡出，彻底消除回弹割裂感；
- *  - **HyperOS 4 原生液态玻璃渲染**：大文件夹、2×1 宽文件夹、1×1 小文件夹与顶部胶囊均交由底层
- *    [HyperOsGlassBackdropHost] 驱动的硬件透窗 `MiGlass` 渲染，顶层叠加高清主题图标与柔和环境投影。
+ * 严格遵循确定性画家算法（底层模糊玻璃 → 顶层高清图标/缩略阵/胶囊文字），物理杜绝任何
+ * 兄弟 View Z-order 抢占或 `SRC` 擦除问题：
+ *  - **真·壁纸奶油高斯模糊**：由 [WallpaperBlurEngine] 提供的屏幕坐标对齐 [Shader] 直接填充
+ *    大文件夹（2×2、2×1）、1×1 小文件夹与顶部胶囊底框，120fps 实时采样正下方壁纸色调；
+ *  - **HyperOS 4 液态玻璃光学层**：叠加暗调霜玻璃护眼压暗 + 外侧微暗厚度边 + 左上/右下双角折射流光高光；
+ *  - **120fps RK4 临界阻尼弹簧**：支持 1:1 跟手回退、随时打断重聚与跨图层桌面柔和淡入淡出。
  */
 internal class IconPullDownStageView(
     context: Context,
     private val callbacks: Callbacks,
-    private val glassHost: HyperOsGlassBackdropHost,
+    private val wallpaperBlurEngine: WallpaperBlurEngine,
 ) : View(context) {
 
     interface Callbacks {
@@ -113,6 +79,8 @@ internal class IconPullDownStageView(
     internal data class StagePlan(
         val isOpenFolderMode: Boolean,
         val side: EdgePullDownStateMachine.Side,
+        val pageIndex: Int,
+        val totalPages: Int,
         val sprites: List<StageSprite>,
         val bigFolderBackdrops: List<BigFolderBackdrop>,
         val clusterBounds: RectF,
@@ -132,24 +100,31 @@ internal class IconPullDownStageView(
     private var onReturnFinished: (() -> Unit)? = null
     private var onQuickFadeFinished: (() -> Unit)? = null
     private var isNightTheme: Boolean = false
+    private var hasBlurredWallpaper: Boolean = false
 
     private val density = resources.displayMetrics.density
     private val tempRect = RectF()
     private val scaledTempRect = RectF()
     private val subTempRect = RectF()
+    private val insetTempRect = RectF()
     private val squirclePath = Path()
     private val clipPath = Path()
 
     private val folderScrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
     }
+    private val blurredWallpaperPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val glassFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassOuterEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.65f * density
+    }
     private val glassRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.0f * density
+        strokeWidth = 1.15f * density
     }
     private val glassShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(34, 0, 0, 0)
+        color = Color.argb(38, 0, 0, 0)
     }
     private val iconShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
@@ -158,7 +133,7 @@ internal class IconPullDownStageView(
     private val bubbleBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bubbleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 0.85f * density
+        strokeWidth = 0.9f * density
     }
     private val bubbleTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 14f * density
@@ -183,6 +158,7 @@ internal class IconPullDownStageView(
         onReturnFinished = null
         onQuickFadeFinished = null
         lastStepNs = SystemClock.elapsedRealtimeNanos()
+        wallpaperBlurEngine.ensureWarm()
         applyThemeColors()
         invalidate()
 
@@ -266,26 +242,13 @@ internal class IconPullDownStageView(
 
     fun currentHoveredTarget(): StageTarget? = hoveredTarget
 
-    override fun onDetachedFromWindow() {
-        glassHost.releaseAll()
-        super.onDetachedFromWindow()
-    }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val p = plan ?: run {
-            glassHost.releaseAll()
-            return
-        }
+        val p = plan ?: return
         if (width <= 0 || height <= 0) return
 
-        glassHost.beginFrame(isNightTheme)
-
         val needsPhysicsFrame = stepPhysics()
-        if (motionMode == MotionMode.IDLE) {
-            glassHost.releaseAll()
-            return
-        }
+        if (motionMode == MotionMode.IDLE) return
 
         // 在归位着陆的最后 0.08 区间，底层原生桌面已柔和浮现至 70%~100%，舞台图标已精准落回原位 <2px，做极柔和淡出无缝交接
         val landingAlpha = if (motionMode == MotionMode.RETURNING && progress < LANDING_FADE_END) {
@@ -295,11 +258,18 @@ internal class IconPullDownStageView(
         }
         val effectiveAlpha = (quickFadeAlpha * landingAlpha).coerceIn(0f, 1f)
         if (effectiveAlpha <= 0.01f) {
-            glassHost.endFrame()
             if (needsPhysicsFrame) postInvalidateOnAnimation()
             return
         }
 
+        // 每帧绑定一次屏幕坐标精确对齐的真·奶油高斯模糊壁纸 Shader
+        hasBlurredWallpaper = wallpaperBlurEngine.bindBlurPaint(
+            paint = blurredWallpaperPaint,
+            viewW = width.toFloat(),
+            viewH = height.toFloat(),
+            pageIndex = p.pageIndex,
+            totalPages = p.totalPages,
+        )
         iconPaint.alpha = (effectiveAlpha * 255f).toInt().coerceIn(0, 255)
 
         // 1. 仅在原生文件夹展开态叠加柔和半透明暗底；主屏态保持 100% 纯净实时壁纸
@@ -311,19 +281,19 @@ internal class IconPullDownStageView(
         // 进入阶段使用轻量底行先行错峰；跟手回退与返程统一零错峰，避免顶行提前冻住导致割裂
         val useStagger = motionMode == MotionMode.CONVERGING
 
-        // 2. 大文件夹（2×2 / 2×1）HyperOS 4 硬件透窗液态玻璃底框
+        // 2. 底层：大文件夹（2×2 / 2×1）真高斯模糊液态玻璃底框
         for (backdrop in p.bigFolderBackdrops) {
             val t = resolveStaggeredT(progress, if (useStagger) backdrop.rowDelay else 0f)
             lerpRect(backdrop.startRect, backdrop.targetRect, t, tempRect)
             drawHyperOsGlassSquircle(
                 canvas = canvas,
                 rect = tempRect,
-                kind = HyperOsGlassBackdropHost.Kind.BIG_FOLDER,
+                isBigFolder = true,
                 alphaFactor = effectiveAlpha,
             )
         }
 
-        // 3. 逐帧更新 120fps 悬停缩放，先画普通精灵、置顶画悬停精灵
+        // 3. 顶层：逐帧更新 120fps 悬停缩放，先画普通精灵、置顶画悬停精灵（绝不被底框遮挡）
         var hoveredSprite: StageSprite? = null
         var needsHoverFrame = false
         for (sprite in p.sprites) {
@@ -349,14 +319,12 @@ internal class IconPullDownStageView(
             drawSprite(canvas, hoveredSprite, useStagger = useStagger, isHovered = true, alphaFactor = effectiveAlpha)
         }
 
-        // 4. 聚拢阵上方防拇指遮挡的硬件液态玻璃应用名胶囊
+        // 4. 最顶层：聚拢阵上方防拇指遮挡的真高斯模糊液态玻璃应用名胶囊
         val activeLabel = if (motionMode == MotionMode.CONVERGING) hoveredTarget?.label else null
         if (p.showLabelBubble && !activeLabel.isNullOrBlank() && progress > 0.45f) {
             val bubbleAlpha = ((progress - 0.45f) / 0.55f).coerceIn(0f, 1f) * effectiveAlpha
             drawLabelBubble(canvas, p, activeLabel, bubbleAlpha)
         }
-
-        glassHost.endFrame()
 
         if (needsPhysicsFrame || needsHoverFrame) {
             postInvalidateOnAnimation()
@@ -538,7 +506,7 @@ internal class IconPullDownStageView(
             drawHyperOsGlassSquircle(
                 canvas = canvas,
                 rect = rect,
-                kind = HyperOsGlassBackdropHost.Kind.SMALL_FOLDER,
+                isBigFolder = false,
                 alphaFactor = alphaFactor,
             )
             val initial = label.firstOrNull()?.toString() ?: "?"
@@ -551,12 +519,11 @@ internal class IconPullDownStageView(
         }
     }
 
-    /** 双层轻量柔和环境投影，让浅色图标在亮壁纸上获得原生 HyperOS 4 立体浮起感（120fps 零额外离屏开销）。 */
+    /** 双层轻量柔和环境投影，让浅色图标在亮壁纸上获得原生 HyperOS 4 立体浮起感。 */
     private fun drawIconAmbientShadow(canvas: Canvas, rect: RectF, alphaFactor: Float) {
         val a = alphaFactor.coerceIn(0f, 1f)
         if (a <= 0.05f) return
 
-        // 外层漫反射柔影
         val spread = 1.2f * density
         val dyOuter = 1.9f * density
         subTempRect.set(
@@ -569,7 +536,6 @@ internal class IconPullDownStageView(
         iconShadowPaint.alpha = (14f * a).toInt().coerceIn(0, 255)
         canvas.drawPath(squirclePath, iconShadowPaint)
 
-        // 内层贴近接触影
         val dyInner = 1.0f * density
         subTempRect.set(rect.left, rect.top + dyInner * 0.5f, rect.right, rect.bottom + dyInner)
         buildSquirclePath(subTempRect, squirclePath)
@@ -577,7 +543,7 @@ internal class IconPullDownStageView(
         canvas.drawPath(squirclePath, iconShadowPaint)
     }
 
-    /** HyperOS 4 1×1 小文件夹：硬件透窗液态玻璃底框 + 3×3 最多 9 个真实主题子图标微缩阵。 */
+    /** HyperOS 4 1×1 小文件夹：真高斯模糊液态玻璃底框 + 3×3 最多 9 个真实主题子图标微缩阵。 */
     private fun drawSmallFolderIcon(
         canvas: Canvas,
         rect: RectF,
@@ -587,7 +553,7 @@ internal class IconPullDownStageView(
         drawHyperOsGlassSquircle(
             canvas = canvas,
             rect = rect,
-            kind = HyperOsGlassBackdropHost.Kind.SMALL_FOLDER,
+            isBigFolder = false,
             alphaFactor = alphaFactor,
         )
         val pad = rect.width() * 0.12f
@@ -629,7 +595,7 @@ internal class IconPullDownStageView(
         drawHyperOsGlassSquircle(
             canvas = canvas,
             rect = rect,
-            kind = HyperOsGlassBackdropHost.Kind.SMALL_FOLDER,
+            isBigFolder = false,
             alphaFactor = alphaFactor,
         )
         val dotR = rect.width() * 0.105f
@@ -646,72 +612,77 @@ internal class IconPullDownStageView(
     }
 
     /**
-     * 提交 HyperOS 4 液态玻璃底框：
-     *  - `NATIVE_MIGLASS`：完全交由底层硬件 `PassWindowBlur + MiGlass` 渲染（真实光学折射、双角流光高光与硬件投影），
-     *    Canvas 层零多余白膜与生硬描边；
-     *  - `NATIVE_MIBLUR`：硬件透窗毛玻璃 + 极淡折射流光细边；
-     *  - `CANVAS_FALLBACK`：降级为深邃霜玻璃渐变 + 双角折射高光（还原图 1 暗调磨砂轮廓）。
+     * 绘制 HyperOS 4 液态毛玻璃超椭圆（4 层确定性合成）：
+     *  1. 外侧柔和环境投影；
+     *  2. 屏幕精确对齐的真·奶油高斯模糊壁纸采样（[WallpaperBlurEngine]）；
+     *  3. 昼夜自适应中性暗化霜玻璃叠层（还原图 1 亮壁纸微压暗、暗壁纸深邃通透质感）；
+     *  4. 外侧微暗厚度边 + 内侧左上/右下双角光学折射高光。
      */
     private fun drawHyperOsGlassSquircle(
         canvas: Canvas,
         rect: RectF,
-        kind: HyperOsGlassBackdropHost.Kind,
+        isBigFolder: Boolean,
         alphaFactor: Float,
     ) {
         if (rect.width() <= 2f || rect.height() <= 2f) return
         val a = alphaFactor.coerceIn(0f, 1f)
-        val isBigFolder = kind == HyperOsGlassBackdropHost.Kind.BIG_FOLDER
         val cornerRatio = if (isBigFolder) 0.255f else 0.285f
-        val cornerPx = min(rect.width(), rect.height()) * cornerRatio
 
-        val hardwareHandled = glassHost.updateGlassRegion(
-            rect = rect,
-            cornerRadiusPx = cornerPx,
-            alphaFloat = a,
-            kind = kind,
-            isNightTheme = isNightTheme,
-        )
-
-        if (hardwareHandled) {
-            // 原生 MiGlass 已自带完整光学高光棱边与投影，直接返回保持纯净原生质感
-            if (glassHost.activeTier == HyperOsGlassBackdropHost.Tier.NATIVE_MIGLASS) {
-                return
-            }
-            // NATIVE_MIBLUR（无 MiGlass 着色器）时补一层极细腻的光学流光细边
-            buildSquirclePath(rect, squirclePath, cornerRatio)
-            drawDualCornerGlassRim(canvas, rect, squirclePath, a * 0.72f)
-            return
-        }
-
-        // CANVAS_FALLBACK：深邃中性霜化毛玻璃（避免图 2 单薄白膜感）+ 双角折射高光
-        subTempRect.set(rect.left, rect.top + 1.5f * density, rect.right, rect.bottom + 2.5f * density)
+        // 1. 外侧柔和环境投影
+        subTempRect.set(rect.left, rect.top + 1.5f * density, rect.right, rect.bottom + 2.8f * density)
         buildSquirclePath(subTempRect, squirclePath, cornerRatio)
-        glassShadowPaint.alpha = (38f * a).toInt().coerceIn(0, 255)
+        glassShadowPaint.alpha = (36f * a).toInt().coerceIn(0, 255)
         canvas.drawPath(squirclePath, glassShadowPaint)
 
+        // 2. 真·奶油高斯模糊壁纸采样（屏幕坐标 1:1 对齐，零锐利线条穿透）
         buildSquirclePath(rect, squirclePath, cornerRatio)
+        if (hasBlurredWallpaper) {
+            blurredWallpaperPaint.alpha = (255f * a).toInt().coerceIn(0, 255)
+            canvas.drawPath(squirclePath, blurredWallpaperPaint)
+        }
+
+        // 3. HyperOS 4 霜玻璃自适应叠色（在模糊壁纸上轻度压暗与柔化，衬托多彩子图标）
         val topColor: Int
         val bottomColor: Int
-        if (isNightTheme) {
-            topColor = scaleColorAlpha(Color.argb(142, 42, 46, 56), a)
-            bottomColor = scaleColorAlpha(Color.argb(122, 24, 28, 36), a)
+        if (hasBlurredWallpaper) {
+            if (isNightTheme) {
+                topColor = scaleColorAlpha(Color.argb(96, 30, 32, 42), a)
+                bottomColor = scaleColorAlpha(Color.argb(74, 16, 18, 26), a)
+            } else {
+                // 还原原生图 1：顶部微弱暖亮漫反射 + 整体柔和中性暗霜压暗
+                topColor = scaleColorAlpha(Color.argb(52, 44, 46, 54), a)
+                bottomColor = scaleColorAlpha(Color.argb(72, 22, 24, 32), a)
+            }
         } else {
-            topColor = scaleColorAlpha(Color.argb(118, 54, 58, 68), a)
-            bottomColor = scaleColorAlpha(Color.argb(96, 36, 40, 50), a)
+            if (isNightTheme) {
+                topColor = scaleColorAlpha(Color.argb(148, 42, 46, 56), a)
+                bottomColor = scaleColorAlpha(Color.argb(126, 24, 28, 36), a)
+            } else {
+                topColor = scaleColorAlpha(Color.argb(122, 54, 58, 68), a)
+                bottomColor = scaleColorAlpha(Color.argb(102, 36, 40, 50), a)
+            }
         }
         glassFillPaint.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
             topColor, bottomColor, Shader.TileMode.CLAMP,
         )
         canvas.drawPath(squirclePath, glassFillPaint)
-        drawDualCornerGlassRim(canvas, rect, squirclePath, a)
+
+        // 4. 外侧微暗厚度边 + 内缩 0.5dp 的左上/右下双角光学折射高光
+        glassOuterEdgePaint.color = scaleColorAlpha(Color.argb(if (isNightTheme) 56 else 44, 0, 0, 0), a)
+        canvas.drawPath(squirclePath, glassOuterEdgePaint)
+
+        val inset = 0.55f * density
+        insetTempRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset)
+        buildSquirclePath(insetTempRect, squirclePath, cornerRatio)
+        drawDualCornerGlassRim(canvas, insetTempRect, squirclePath, a)
     }
 
     /** 还原 HyperOS 4 液态玻璃左上 + 右下双角自然折射高光（中段衰减，不呈生硬单调白框）。 */
     private fun drawDualCornerGlassRim(canvas: Canvas, rect: RectF, path: Path, alphaFactor: Float) {
-        val bright = scaleColorAlpha(Color.argb(if (isNightTheme) 128 else 156, 255, 255, 255), alphaFactor)
-        val soft = scaleColorAlpha(Color.argb(24, 255, 255, 255), alphaFactor)
-        val warm = scaleColorAlpha(Color.argb(if (isNightTheme) 96 else 122, 255, 250, 244), alphaFactor)
+        val bright = scaleColorAlpha(Color.argb(if (isNightTheme) 134 else 174, 255, 255, 255), alphaFactor)
+        val soft = scaleColorAlpha(Color.argb(26, 255, 255, 255), alphaFactor)
+        val warm = scaleColorAlpha(Color.argb(if (isNightTheme) 98 else 136, 255, 250, 244), alphaFactor)
         glassRimPaint.shader = LinearGradient(
             rect.left, rect.top, rect.right, rect.bottom,
             intArrayOf(bright, soft, soft, warm),
@@ -762,30 +733,40 @@ internal class IconPullDownStageView(
             width - bubbleW / 2f - 16f * density,
         )
         val rect = RectF(cx - bubbleW / 2f, top, cx + bubbleW / 2f, bottom)
-        val hardwareHandled = glassHost.updateGlassRegion(
-            rect = rect,
-            cornerRadiusPx = bubbleH / 2f,
-            alphaFloat = alphaFactor,
-            kind = HyperOsGlassBackdropHost.Kind.LABEL_BUBBLE,
-            isNightTheme = isNightTheme,
-        )
+        val radius = bubbleH / 2f
+        val a = alphaFactor.coerceIn(0f, 1f)
 
-        val prevTextAlpha = bubbleTextPaint.alpha
-        bubbleTextPaint.alpha = (prevTextAlpha * alphaFactor).toInt().coerceIn(0, 255)
+        // 1. 胶囊柔影
+        subTempRect.set(rect.left, rect.top + 1.5f * density, rect.right, rect.bottom + 2.5f * density)
+        glassShadowPaint.alpha = (38f * a).toInt().coerceIn(0, 255)
+        canvas.drawRoundRect(subTempRect, radius, radius, glassShadowPaint)
 
-        if (!hardwareHandled) {
-            val prevBgAlpha = bubbleBgPaint.alpha
-            val prevStrokeAlpha = bubbleStrokePaint.alpha
-            bubbleBgPaint.alpha = (prevBgAlpha * alphaFactor).toInt().coerceIn(0, 255)
-            bubbleStrokePaint.alpha = (prevStrokeAlpha * alphaFactor).toInt().coerceIn(0, 255)
-            canvas.drawRoundRect(rect, bubbleH / 2f, bubbleH / 2f, bubbleBgPaint)
-            canvas.drawRoundRect(rect, bubbleH / 2f, bubbleH / 2f, bubbleStrokePaint)
-            bubbleBgPaint.alpha = prevBgAlpha
-            bubbleStrokePaint.alpha = prevStrokeAlpha
+        // 2. 真高斯模糊壁纸底
+        if (hasBlurredWallpaper) {
+            blurredWallpaperPaint.alpha = (255f * a).toInt().coerceIn(0, 255)
+            canvas.drawRoundRect(rect, radius, radius, blurredWallpaperPaint)
         }
 
+        // 3. 高可读霜玻璃叠层 + 细边 + 置顶应用名文字
+        val prevBgAlpha = bubbleBgPaint.alpha
+        val prevTextAlpha = bubbleTextPaint.alpha
+        val prevStrokeAlpha = bubbleStrokePaint.alpha
+        val baseBgAlpha = if (hasBlurredWallpaper) {
+            if (isNightTheme) 156 else 184
+        } else {
+            prevBgAlpha
+        }
+        bubbleBgPaint.alpha = (baseBgAlpha * a).toInt().coerceIn(0, 255)
+        bubbleStrokePaint.alpha = (prevStrokeAlpha * a).toInt().coerceIn(0, 255)
+        bubbleTextPaint.alpha = (prevTextAlpha * a).toInt().coerceIn(0, 255)
+
+        canvas.drawRoundRect(rect, radius, radius, bubbleBgPaint)
+        canvas.drawRoundRect(rect, radius, radius, bubbleStrokePaint)
         val textY = rect.centerY() - (bubbleTextPaint.descent() + bubbleTextPaint.ascent()) / 2f
         canvas.drawText(label, cx, textY, bubbleTextPaint)
+
+        bubbleBgPaint.alpha = prevBgAlpha
+        bubbleStrokePaint.alpha = prevStrokeAlpha
         bubbleTextPaint.alpha = prevTextAlpha
     }
 
@@ -835,15 +816,15 @@ internal class IconPullDownStageView(
             Configuration.UI_MODE_NIGHT_YES
         if (isNightTheme) {
             hoverHaloPaint.color = Color.argb(72, 255, 255, 255)
-            bubbleBgPaint.color = Color.argb(226, 30, 34, 44)
-            bubbleStrokePaint.color = Color.argb(66, 255, 255, 255)
+            bubbleBgPaint.color = Color.argb(226, 26, 30, 40)
+            bubbleStrokePaint.color = Color.argb(82, 255, 255, 255)
             bubbleTextPaint.color = Color.WHITE
             fallbackTextPaint.color = Color.WHITE
             dotPaint.color = Color.argb(220, 255, 255, 255)
         } else {
             hoverHaloPaint.color = Color.argb(92, 255, 255, 255)
-            bubbleBgPaint.color = Color.argb(236, 252, 253, 255)
-            bubbleStrokePaint.color = Color.argb(34, 0, 0, 0)
+            bubbleBgPaint.color = Color.argb(236, 250, 252, 255)
+            bubbleStrokePaint.color = Color.argb(110, 255, 255, 255)
             bubbleTextPaint.color = Color.rgb(22, 24, 30)
             fallbackTextPaint.color = Color.WHITE
             dotPaint.color = Color.argb(215, 255, 255, 255)
