@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16 07:35:15",
+  "updatedAt": "2026-12-16 12:35:15",
   "channels": {
     "ci": {
-      "versionName": "0.2.0-dev.84",
-      "versionCode": 84,
-      "gitHash": "195204f",
-      "buildTime": "2026-12-16 07:28:50",
-      "fileName": "HyperDusk-0.2.0-c84-195204f-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.2.0-c84-195204f-release.apk",
-      "sha256": "edb07ad7ba092416538409256ee28cfc16493708d3251d076ab4b2c7853632ac",
-      "sizeBytes": 3422025,
-      "changelog": "fix(update): stop beta channel from falling back to old stable when no beta exists",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/195204fe8420917bac241cab25ad647e0f656839",
+      "versionName": "0.2.0-dev.86",
+      "versionCode": 86,
+      "gitHash": "aad3fac",
+      "buildTime": "2026-12-16 12:35:15",
+      "fileName": "HyperDusk-0.2.0-c86-aad3fac-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.2.0-c86-aad3fac-release.apk",
+      "sha256": "d0bd87df5a6ffb1f6f62e72dedddec85822e2375bd83e9a214d19f5598cd1bc7",
+      "sizeBytes": 3438393,
+      "changelog": "fix(pulldown): convert unsigned ARGB hex literals to Int in HyperOsGlassBackdropHost",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/aad3fac9d87e4d59748a76a9de294efe1b1151aa",
       "prerelease": false
     },
     "stable": {
