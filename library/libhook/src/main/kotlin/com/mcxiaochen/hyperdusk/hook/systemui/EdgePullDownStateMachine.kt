@@ -132,7 +132,7 @@ internal class EdgePullDownStateMachine(
         val triggerSlopPx = TRIGGER_UP_DP * density
 
         // 横滑或向下滑立即放行，绝不抢占侧滑返回或翻页；保留 VelocityTracker 供抬手判定翻页方向与速度
-        if (dy > abortSlopPx || (absDx >= abortSlopPx && absDx > upDy)) {
+        if (dy > abortSlopPx || (absDx >= abortSlopPx && absDx > upDy * HORIZONTAL_ABORT_RATIO)) {
             state = State.SWIPE_TRACKING
             return
         }
@@ -220,13 +220,14 @@ internal class EdgePullDownStateMachine(
     }
 
     private companion object {
-        // 放宽至 36dp 与 1.25 角度比，适配厚手机壳与自然拇指弧线上滑
-        const val EDGE_WIDTH_DP = 36f
+        // 兼顾厚手机壳（34dp）与单手斜向内划防误触（56° 纵向主导 + 15dp 快速横划放行）
+        const val EDGE_WIDTH_DP = 34f
         const val MIN_Y_RATIO = 0.30f
         const val MAX_Y_RATIO = 0.92f
-        const val HORIZONTAL_ABORT_DP = 18f
-        const val TRIGGER_UP_DP = 22f
-        const val VERTICAL_DOMINANCE_RATIO = 1.25f
+        const val HORIZONTAL_ABORT_DP = 15f
+        const val HORIZONTAL_ABORT_RATIO = 0.85f
+        const val TRIGGER_UP_DP = 26f
+        const val VERTICAL_DOMINANCE_RATIO = 1.48f
 
         const val PAGE_SWIPE_MIN_DP = 42f
         const val PAGE_FLING_MIN_DP = 22f

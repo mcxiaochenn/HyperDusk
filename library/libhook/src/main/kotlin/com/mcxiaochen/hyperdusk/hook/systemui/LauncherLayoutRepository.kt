@@ -30,12 +30,14 @@ import com.mcxiaochen.hyperdusk.config.HyperDuskKeys
 import com.mcxiaochen.hyperdusk.hook.core.findClassOrNull
 import com.mcxiaochen.hyperdusk.hook.core.findMethodOrNull
 import io.github.libxposed.api.XposedModule
+import java.io.File
 import java.lang.reflect.Method
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipFile
 import kotlin.math.max
 import kotlin.math.min
 
@@ -91,6 +93,21 @@ internal class LauncherLayoutRepository(
     private var generateIconStyleMethod: Method? = null
 
     @Volatile
+    private var isDefaultIconMethod: Method? = null
+
+    private data class DynamicClockAssets(
+        val bg0: Bitmap,
+        val dial1: Bitmap,
+        val hourHand: Bitmap,
+        val minuteHand: Bitmap,
+    )
+
+    private val clockAssetsInit = AtomicBoolean(false)
+
+    @Volatile
+    private var dynamicClockAssets: DynamicClockAssets? = null
+
+    @Volatile
     private var onDataChanged: (() -> Unit)? = null
 
     fun setOnDataChangedListener(listener: (() -> Unit)?) {
@@ -121,11 +138,17 @@ internal class LauncherLayoutRepository(
     }
 
     private fun cacheKeyFor(app: LauncherAppItem): String {
-        if (app.packageName == PKG_CALENDAR) {
+        if (app.packageName == PKG_CALENDAR || app.packageName == PKG_XIAOMI_CALENDAR) {
             val cal = Calendar.getInstance()
             val y = cal.get(Calendar.YEAR)
             val d = cal.get(Calendar.DAY_OF_YEAR)
             return "${app.iconCacheKey}|cal:$y-$d"
+        }
+        if (app.packageName == PKG_DESKCLOCK) {
+            val cal = Calendar.getInstance()
+            val h = cal.get(Calendar.HOUR_OF_DAY)
+            val m = cal.get(Calendar.MINUTE)
+            return "${app.iconCacheKey}|clk:$h-$m"
         }
         return app.iconCacheKey
     }
@@ -257,6 +280,9 @@ internal class LauncherLayoutRepository(
             "generateIconStyleDrawable",
             arrayOf(Drawable::class.java),
         )
+        val helperCls = context.classLoader.findClassOrNull(CLASS_MIUI_THEME_HELPER)
+            ?: ClassLoader.getSystemClassLoader().findClassOrNull(CLASS_MIUI_THEME_HELPER)
+        isDefaultIconMethod = helperCls?.findMethodOrNull("isDefaultIcon")
     }
 
     private fun registerObserverOnce() {
@@ -570,14 +596,17 @@ internal class LauncherLayoutRepository(
             }
         }
 
-        // 3. 系统日历实时当天星期与日期图标（彻底替换静态旧底图「周二 24」）
-        if (app.packageName == PKG_CALENDAR) {
+        // 3. 系统日历实时当天星期与日期图标（支持 com.android.calendar 与 com.xiaomi.calendar）
+        if ((app.packageName == PKG_CALENDAR || app.packageName == PKG_XIAOMI_CALENDAR) && isDefaultIconTheme()) {
             return renderDynamicCalendarIcon(ICON_CACHE_PX)
         }
 
-        // 4. 普通与系统应用：优先走 HyperOS 4 官方 6 参 IconCustomizer.getIcon 总入口
-        //    （完整命中 MarketIconCustomizer + 多层主题 AdaptiveIcon + className=null 包级主题图标，
-        //     彻底还原录音机黑底声波、时钟黑表盘、相册七彩花瓣等原生 HyperOS 4 主题图标）
+        // 3.5 系统时钟实时当前时针/分针图标（默认主题下读取官方 dynamicicons 深色表盘图层）
+        if (app.packageName == PKG_DESKCLOCK && isDefaultIconTheme()) {
+            renderDynamicClockIcon(ICON_CACHE_PX)?.let { return it }
+        }
+
+        // 4. 普通与系统应用解析组件信息
         var pkg = app.packageName
         var cls: String? = null
         val component = parsedIntent?.component
@@ -586,6 +615,16 @@ internal class LauncherLayoutRepository(
             cls = component.className
         }
 
+        // 4.1 关键优先级：先以 resId=0, appInfo=null 查「用户当前主题包 → 官方 miui_mod_icons（88 个 HyperOS 4 系统图标）」。
+        //     反编译 IconCustomizer.java:1062 实锤：若直接传非零 resid，默认主题会在 getAdaptiveIcon 第 2 步
+        //     被系统 APK 内部古老的 AdaptiveIconDrawable 短路截胡，导致完全跳过 /product/media/theme/miui_mod_icons/！
+        val themeOrModDr = tryGetThemeOrModIcon(pkg, cls)
+            ?: (if (cls != null) tryGetThemeOrModIcon(pkg, null) else null)
+        if (themeOrModDr != null) {
+            return wrapResolvedDrawable(themeOrModDr)
+        }
+
+        // 4.2 非主题/内置系统图标的普通第三方应用：走完整 6 参 IconCustomizer.getIcon（含 ai_icon 高清超分与 MIUI 样式化）
         val activityInfo: ActivityInfo? = try {
             if (component != null) {
                 pm.getActivityInfo(component, 0)
@@ -699,6 +738,116 @@ internal class LauncherLayoutRepository(
         canvas.drawText(dayText, cx, dayBaseline, dayPaint)
 
         return StyledIcon(bmp, isPreStyled = false)
+    }
+
+    /** 读取官方 `/product/media/theme/default/dynamicicons` 原生深色表盘图层，按系统当前时间绘制实时时针/分针。 */
+    private fun renderDynamicClockIcon(sizePx: Int): StyledIcon? {
+        val assets = ensureDynamicClockAssets() ?: return null
+        val canvasSize = 351f
+        val composed = Bitmap.createBitmap(351, 351, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(composed)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        // 1. 银灰金属背景层 + 深色刻度表盘层（居中于 351×351）
+        canvas.drawBitmap(assets.bg0, null, Rect(0, 0, 351, 351), paint)
+        canvas.drawBitmap(assets.dial1, null, Rect(0, 0, 351, 351), paint)
+
+        val cal = Calendar.getInstance()
+        val hour12 = cal.get(Calendar.HOUR)
+        val minute = cal.get(Calendar.MINUTE)
+        val minuteAngle = minute * 6f
+        val hourAngle = hour12 * 30f + minute * 0.5f
+
+        val cx = canvasSize * 0.5f
+        val cy = canvasSize * 0.5f
+
+        // 2. 分针与时针按官方 manifest.xml 参数旋转绘制（pivotX=w/2, pivotY=h/2 居中于 351/2）
+        fun drawHand(hand: Bitmap, degrees: Float) {
+            canvas.save()
+            canvas.rotate(degrees, cx, cy)
+            val left = cx - hand.width * 0.5f
+            val top = cy - hand.height * 0.5f
+            canvas.drawBitmap(hand, left, top, paint)
+            canvas.restore()
+        }
+        drawHand(assets.minuteHand, minuteAngle)
+        drawHand(assets.hourHand, hourAngle)
+
+        // 3. 按 AdaptiveIcon 72/108 安全比例裁切中心 235×235 区域并缩放至目标缓存尺寸
+        val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val outCanvas = Canvas(out)
+        val crop = Rect(58, 58, 293, 293)
+        outCanvas.drawBitmap(composed, crop, Rect(0, 0, sizePx, sizePx), paint)
+        composed.recycle()
+        return StyledIcon(out, isPreStyled = false)
+    }
+
+    private fun ensureDynamicClockAssets(): DynamicClockAssets? {
+        if (clockAssetsInit.compareAndSet(false, true)) {
+            dynamicClockAssets = try {
+                val zipFile = File(PATH_DEFAULT_DYNAMIC_ICONS)
+                if (!zipFile.isFile || !zipFile.canRead()) {
+                    null
+                } else {
+                    ZipFile(zipFile).use { zip ->
+                        fun decodeEntry(entryPath: String): Bitmap? {
+                            val entry = zip.getEntry(entryPath) ?: return null
+                            return zip.getInputStream(entry).use { stream ->
+                                BitmapFactory.decodeStream(stream)
+                            }
+                        }
+                        val bg0 = decodeEntry("layer_animating_icons/com.android.deskclock/0/fancy/bg.png")
+                        val dial1 = decodeEntry("layer_animating_icons/com.android.deskclock/1/fancy/bg.png")
+                        val h = decodeEntry("layer_animating_icons/com.android.deskclock/1/fancy/h.png")
+                        val m = decodeEntry("layer_animating_icons/com.android.deskclock/1/fancy/m.png")
+                        if (bg0 != null && dial1 != null && h != null && m != null) {
+                            DynamicClockAssets(bg0, dial1, h, m)
+                        } else {
+                            null
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        return dynamicClockAssets
+    }
+
+    private fun isDefaultIconTheme(): Boolean {
+        val m = isDefaultIconMethod ?: return true
+        return try {
+            (m.invoke(null) as? Boolean) ?: true
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /**
+     * 以 `resId = 0, appInfo = null` 仅查询「用户主题包 → 官方 `miui_mod_icons`（88 个 HyperOS 4 系统图标）→
+     * 主题商店定制图标」，规避 `IconCustomizer.getAdaptiveIcon` 被 APK 旧版自适应图标短路截胡。
+     */
+    private fun tryGetThemeOrModIcon(pkg: String, cls: String?): Drawable? {
+        // 1. 优先走 getCustomizedIcon(..., 0, null, true)：直接命中用户主题或 /product/media/theme/miui_mod_icons/<pkg>.png
+        //    （235×235 全幅成品位图，自带 sIconMapping 如 com.xiaomi.market -> com.miui.supermarket.png）
+        val c6 = getCustomizedIcon6Method
+        if (c6 != null) {
+            try {
+                (c6.invoke(null, context, pkg, cls, 0, null, true) as? Drawable)?.let { return it }
+            } catch (_: Throwable) {
+                // fall through
+            }
+        }
+        // 2. 次选 getIcon(..., 0, null, true)：命中 MarketIconCustomizer 或 dynamic/ 独有多层图标
+        val m6 = getHyperIcon6Method
+        if (m6 != null) {
+            try {
+                (m6.invoke(null, context, pkg, cls, 0, null, true) as? Drawable)?.let { return it }
+            } catch (_: Throwable) {
+                // fall through
+            }
+        }
+        return null
     }
 
     private fun tryGetHyperOsIcon6(
@@ -844,7 +993,11 @@ internal class LauncherLayoutRepository(
     private companion object {
         const val TAG = HyperDuskKeys.TAG
         const val CLASS_ICON_CUSTOMIZER = "miui.content.res.IconCustomizer"
+        const val CLASS_MIUI_THEME_HELPER = "miui.content.res.MiuiThemeHelper"
         const val PKG_CALENDAR = "com.android.calendar"
+        const val PKG_XIAOMI_CALENDAR = "com.xiaomi.calendar"
+        const val PKG_DESKCLOCK = "com.android.deskclock"
+        const val PATH_DEFAULT_DYNAMIC_ICONS = "/product/media/theme/default/dynamicicons"
         const val EXTRA_SHORTCUT_ID = "shortcut_id"
         val URI_SCREENS: Uri = Uri.parse("content://com.miui.home.launcher.settings/screens")
         val URI_FAVORITES: Uri = Uri.parse("content://com.miui.home.launcher.settings/favorites")

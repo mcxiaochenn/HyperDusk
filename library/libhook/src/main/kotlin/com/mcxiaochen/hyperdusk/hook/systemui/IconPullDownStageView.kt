@@ -868,7 +868,7 @@ internal class IconPullDownStageView(
         private const val LANDING_FADE_END = 0.05f
         private const val HOVER_SCALE = 1.32f
 
-        const val TRIGGER_SIDE_GUTTER_DP = 44f
+        const val TRIGGER_SIDE_GUTTER_DP = 40f
         const val FAR_SIDE_MARGIN_DP = 32f
 
         fun iconGraphicRectFromCell(cellBounds: android.graphics.Rect): RectF {
