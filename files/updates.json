@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-16 12:35:15",
+  "updatedAt": "2026-12-16 13:18:41",
   "channels": {
     "ci": {
-      "versionName": "0.2.0-dev.86",
-      "versionCode": 86,
-      "gitHash": "aad3fac",
-      "buildTime": "2026-12-16 12:35:15",
-      "fileName": "HyperDusk-0.2.0-c86-aad3fac-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.2.0-c86-aad3fac-release.apk",
-      "sha256": "d0bd87df5a6ffb1f6f62e72dedddec85822e2375bd83e9a214d19f5598cd1bc7",
-      "sizeBytes": 3438393,
-      "changelog": "fix(pulldown): convert unsigned ARGB hex literals to Int in HyperOsGlassBackdropHost",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/aad3fac9d87e4d59748a76a9de294efe1b1151aa",
+      "versionName": "0.2.0-dev.87",
+      "versionCode": 87,
+      "gitHash": "6a8d0d4",
+      "buildTime": "2026-12-16 13:18:41",
+      "fileName": "HyperDusk-0.2.0-c87-6a8d0d4-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.2.0-c87-6a8d0d4-release.apk",
+      "sha256": "31b470fe54e608b29cb06da8b6e939834c0415fbd3d88adeded6c4220362f341",
+      "sizeBytes": 3438402,
+      "changelog": "fix(pulldown): true wallpaper StackBlur glass, HyperOS IconCustomizer.getIcon, and swipe-animation page tracking",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/6a8d0d4fb12e96cc2b3ad042aaf009fea1f70164",
       "prerelease": false
     },
     "stable": {
