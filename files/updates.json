@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-17 21:35:32",
+  "updatedAt": "2026-12-17 21:35:30",
   "channels": {
     "ci": {
-      "versionName": "0.2.0-dev.90",
-      "versionCode": 90,
-      "gitHash": "2e1cdd6",
-      "buildTime": "2026-12-17 18:35:57",
-      "fileName": "HyperDusk-0.2.0-c90-2e1cdd6-release.apk",
-      "downloadUrl": "files/ci/HyperDusk-0.2.0-c90-2e1cdd6-release.apk",
-      "sha256": "07e1e23c7b7722cc8f98b548bea6ff3e933e2849565ffcaf2a6b584392c4d0a5",
-      "sizeBytes": 3454780,
-      "changelog": "fix(systemui): live-sync big folder reorders and pixel-exact dual-scale HyperOS 4 glass blur",
-      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/2e1cdd6a99ea53e73f4e84aa67db8f3367e3a037",
+      "versionName": "0.2.0-dev.91",
+      "versionCode": 91,
+      "gitHash": "6fd8e12",
+      "buildTime": "2026-12-17 21:35:30",
+      "fileName": "HyperDusk-0.2.0-c91-6fd8e12-release.apk",
+      "downloadUrl": "files/ci/HyperDusk-0.2.0-c91-6fd8e12-release.apk",
+      "sha256": "f4675ac9c204fbd28137343ccccaba243bcaf8cc195150c4d2bdb46e9cf7d6a8",
+      "sizeBytes": 3454771,
+      "changelog": "docs(release): add v0.2.0-beta.2 bilingual release notes",
+      "releasePageUrl": "https://github.com/mcxiaochenn/HyperDusk/commit/6fd8e122a257006f6cbbe4ed135e585d3bf52241",
       "prerelease": false
     },
     "stable": {
