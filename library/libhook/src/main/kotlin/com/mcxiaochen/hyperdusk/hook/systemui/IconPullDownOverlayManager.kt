@@ -125,7 +125,7 @@ internal class IconPullDownOverlayManager(
         x: Float,
         y: Float,
     ): Boolean {
-        val snapshot = repository.getSnapshot()
+        val snapshot = repository.getFreshSnapshotSync()
         if (snapshot.pages.isEmpty()) {
             module.log(Log.WARN, TAG, "icon_pulldown: skipped, launcher snapshot empty")
             return false
@@ -643,13 +643,57 @@ internal class IconPullDownOverlayManager(
                         return RectF(l, t, l + subSize, t + subSize)
                     }
 
-                    val directApps = slot.directApps
-                    for (i in directApps.indices) {
-                        val app = directApps[i]
+                    // 第二重实时保险：结合实时无障碍语义树 liveBigChildren 校验并纠偏大文件夹前 directCapacity 格的实时槽位与顺序，
+                    // 即便 Rust 桌面刚拖动完尚未落盘 SQLite WAL，也能 0 延迟与屏幕上肉眼所见顺序保持 100% 一致。
+                    val directCapacity = slot.directApps.size
+                    val folderLiveChildren = if (useLiveNodes) {
+                        extractBigFolderChildren(liveBigChildren, slot.title, folderBounds)
+                    } else {
+                        emptyList()
+                    }
+                    val remainingChildren = slot.children.toMutableList()
+                    val resolvedApps = arrayOfNulls<LauncherAppItem>(directCapacity)
+                    val resolvedLiveNodes = arrayOfNulls<SystemServerHomeBridge.LiveNode>(directCapacity)
+                    val stepX = (startSubSize + startGapX).coerceAtLeast(1f)
+                    val stepY = (startSubSize + startGapY).coerceAtLeast(1f)
+
+                    if (folderLiveChildren.isNotEmpty() && directCapacity > 0) {
+                        val overflowSlotIdx = if (slot.hasOverflowExpandCell) slot.capacity - 1 else -1
+                        for (childNode in folderLiveChildren) {
+                            val cx = childNode.bounds.centerX().toFloat()
+                            val cy = childNode.bounds.centerY().toFloat()
+                            val col = ((cx - (startBackdrop.left + startPadX + startSubSize * 0.5f)) / stepX)
+                                .let { kotlin.math.round(it).toInt() }
+                                .coerceIn(0, slot.innerCols - 1)
+                            val row = ((cy - (startBackdrop.top + startPadY + startSubSize * 0.5f)) / stepY)
+                                .let { kotlin.math.round(it).toInt() }
+                                .coerceIn(0, slot.innerRows - 1)
+                            val slotIdx = row * slot.innerCols + col
+                            if (slotIdx < 0 || slotIdx >= directCapacity || slotIdx == overflowSlotIdx) continue
+                            if (resolvedApps[slotIdx] != null) continue
+                            val matchIdx = remainingChildren.indexOfFirst {
+                                it.title.equals(childNode.label.trim(), ignoreCase = true)
+                            }
+                            val matchedApp = if (matchIdx >= 0) {
+                                remainingChildren.removeAt(matchIdx)
+                            } else {
+                                repository.findAppByTitle(childNode.label, preferredPage = page, snapshot = snapshot)
+                            }
+                            if (matchedApp != null) {
+                                resolvedApps[slotIdx] = matchedApp
+                                resolvedLiveNodes[slotIdx] = childNode
+                            }
+                        }
+                    }
+
+                    for (i in 0 until directCapacity) {
+                        val app = resolvedApps[i]
+                            ?: (if (remainingChildren.isNotEmpty()) remainingChildren.removeAt(0) else null)
+                            ?: continue
                         val col = i % slot.innerCols
                         val row = i / slot.innerCols
 
-                        val liveChild = consumeBigFolderChild(liveBigChildren, slot.title, app.title, folderBounds)
+                        val liveChild = resolvedLiveNodes[i]
                         val startChildRect = if (liveChild != null) {
                             RectF(liveChild.bounds)
                         } else {
@@ -680,9 +724,8 @@ internal class IconPullDownOverlayManager(
                         val targetOverflowRect = subCellRect(
                             targetBackdrop, targetPadX, targetPadY, targetSubSize, targetGapX, targetGapY, col, row,
                         )
-                        // HyperOS 4 大文件夹超限末格：2×2 渲染第 9~12（或 3~6）个真实子应用缩略图标
-                        val overflowPreviews = slot.children
-                            .drop(slot.capacity - 1)
+                        // HyperOS 4 大文件夹超限末格：2×2 渲染未被前 directCapacity 格占用的后续子应用缩略图标
+                        val overflowPreviews = remainingChildren
                             .take(4)
                             .mapNotNull { repository.getOrLoadIcon(it) }
                         sprites.add(
@@ -906,22 +949,24 @@ internal class IconPullDownOverlayManager(
         return if (bestIdx >= 0 && bestDist < 220) pool.removeAt(bestIdx) else null
     }
 
-    private fun consumeBigFolderChild(
+    private fun extractBigFolderChildren(
         pool: MutableList<SystemServerHomeBridge.LiveNode>,
         folderTitle: String,
-        appTitle: String,
         folderBounds: Rect,
-    ): SystemServerHomeBridge.LiveNode? {
-        val needle = appTitle.trim()
-        for (i in pool.indices) {
-            val candidate = pool[i]
+    ): List<SystemServerHomeBridge.LiveNode> {
+        if (pool.isEmpty()) return emptyList()
+        val matched = ArrayList<SystemServerHomeBridge.LiveNode>(10)
+        val it = pool.iterator()
+        while (it.hasNext()) {
+            val candidate = it.next()
             val insideFolder = folderBounds.contains(candidate.bounds.centerX(), candidate.bounds.centerY())
             val sameFolder = folderTitle.isNotBlank() && candidate.parentLabel.equals(folderTitle, ignoreCase = true)
-            if ((insideFolder || sameFolder) && candidate.label.equals(needle, ignoreCase = true)) {
-                return pool.removeAt(i)
+            if (insideFolder || sameFolder) {
+                matched.add(candidate)
+                it.remove()
             }
         }
-        return null
+        return matched
     }
 
     // ==================== 窗口、跨图层透明度融合与心跳保活 ====================

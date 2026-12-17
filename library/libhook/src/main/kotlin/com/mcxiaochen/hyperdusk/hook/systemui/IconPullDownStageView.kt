@@ -2,7 +2,6 @@ package com.mcxiaochen.hyperdusk.hook.systemui
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -105,7 +104,7 @@ internal class IconPullDownStageView(
     private var onReturnFinished: (() -> Unit)? = null
     private var onQuickFadeFinished: (() -> Unit)? = null
     private var isNightTheme: Boolean = false
-    private var currentBlurShader: BitmapShader? = null
+    private var currentBlurShaders: WallpaperBlurEngine.AlignedBlurShaders? = null
     private var hasBlurredWallpaper: Boolean = false
 
     private val density = resources.displayMetrics.density
@@ -276,17 +275,17 @@ internal class IconPullDownStageView(
             return
         }
 
-        // 每帧绑定一次屏幕坐标精确对齐的真·奶油高斯模糊壁纸 Shader
-        val alignedShader = wallpaperBlurEngine.getAlignedShader(
+        // 每帧绑定一次屏幕坐标 0px 对齐的双尺度高斯模糊壁纸 Shader 对（9dp 局部 + 48dp 宽域）
+        val alignedShaders = wallpaperBlurEngine.getAlignedShaders(
             viewW = width.toFloat(),
             viewH = height.toFloat(),
             pageIndex = p.pageIndex,
             totalPages = p.totalPages,
         )
-        currentBlurShader = alignedShader
-        hasBlurredWallpaper = alignedShader != null
-        if (alignedShader != null) {
-            blurredWallpaperPaint.shader = alignedShader
+        currentBlurShaders = alignedShaders
+        hasBlurredWallpaper = alignedShaders != null
+        if (alignedShaders != null) {
+            blurredWallpaperPaint.shader = alignedShaders.localShader
         }
         iconPaint.alpha = (effectiveAlpha * 255f).toInt().coerceIn(0, 255)
 
@@ -656,17 +655,18 @@ internal class IconPullDownStageView(
         val a = alphaFactor.coerceIn(0f, 1f)
         val radius = HyperOs4LiquidGlassShader.folderCornerRadius(rect, isBigFolder, iconSizeRef)
 
-        // 1. 外侧柔和环境投影
-        subTempRect.set(rect.left, rect.top + 1.4f * density, rect.right, rect.bottom + 2.6f * density)
+        // 1. 极克制外侧环境投影（与原生实测外侧 -3/255 级柔和暗影一致，避免外圈发脏）
+        subTempRect.set(rect.left, rect.top + 0.8f * density, rect.right, rect.bottom + 1.4f * density)
         HyperOs4LiquidGlassShader.buildSupercirclePath(subTempRect, radius, squirclePath)
-        glassShadowPaint.alpha = (34f * a).toInt().coerceIn(0, 255)
+        glassShadowPaint.alpha = (14f * a).toInt().coerceIn(0, 255)
         canvas.drawPath(squirclePath, glassShadowPaint)
 
-        // 2. 优先走 HyperOS 4 GPU AGSL 液态玻璃单遍合成（含边缘光学折射与双角流光高光）
-        val blurShader = currentBlurShader
-        if (blurShader != null && glassShader.drawGlass(
+        // 2. 优先走 HyperOS 4 双尺度 GPU AGSL 液态玻璃单遍合成（9dp 局部 + 48dp 宽域 + MIUI ColorBurn + 贴边丝绸高光）
+        val blurShaders = currentBlurShaders
+        if (blurShaders != null && glassShader.drawGlass(
                 canvas = canvas,
-                backdropShader = blurShader,
+                backdropShader = blurShaders.localShader,
+                wideBackdropShader = blurShaders.wideShader,
                 rect = rect,
                 radius = radius,
                 density = density,
@@ -759,11 +759,12 @@ internal class IconPullDownStageView(
         glassShadowPaint.alpha = (38f * a).toInt().coerceIn(0, 255)
         canvas.drawRoundRect(subTempRect, radius, radius, glassShadowPaint)
 
-        // 2. 优先走 GPU AGSL 液态玻璃胶囊底；未就绪时回退 Canvas 磨砂底
-        val blurShader = currentBlurShader
-        val drewGpuCapsule = blurShader != null && glassShader.drawGlass(
+        // 2. 优先走 GPU AGSL 双尺度液态玻璃胶囊底；未就绪时回退 Canvas 磨砂底
+        val blurShaders = currentBlurShaders
+        val drewGpuCapsule = blurShaders != null && glassShader.drawGlass(
             canvas = canvas,
-            backdropShader = blurShader,
+            backdropShader = blurShaders.localShader,
+            wideBackdropShader = blurShaders.wideShader,
             rect = rect,
             radius = radius,
             density = density,

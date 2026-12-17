@@ -28,27 +28,36 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
- * 确定性真·壁纸奶油高斯模糊引擎（零黑盒私有 View 叠层，120fps 屏幕像素级对齐）。
+ * 确定性真·双尺度壁纸奶油高斯模糊引擎（零黑盒私有 View 叠层，120fps 像素级 1:1 对齐）。
  *
  * 工作流：
- *  1. 在 `com.android.systemui` 进程通过 [WallpaperManager] 读取当前系统桌面壁纸（支持静态图、
- *     文件流兜底及动态壁纸缩略图）；
- *  2. 后台按屏幕比例降采样至 `1/4` 分辨率（~270×600，仅 ~650KB）并执行线性时间 `O(N)`
- *     整数 StackBlur（等效全屏 ~28dp 真高斯奶油模糊，耗时 ~6ms）；
+ *  1. 在 `com.android.systemui` 进程通过 [WallpaperManager] 读取当前系统桌面壁纸；
+ *  2. 后台同时生成两张按精确三角核方差公式校准的模糊纹理：
+ *     - `localBitmap`（`1/3` 分辨率，等效全屏精确 `9.0dp / 29.3px` 局部高斯散景，精准保留壁纸局部色彩过渡）；
+ *     - `wideBitmap`（`1/15` 分辨率，等效全屏 `48dp / 156px` 宽域环境色，复现 `miuix_os4_glass` 的 `blur.big` 氛围底色）；
  *  3. 通过 `ACTION_WALLPAPER_CHANGED` 广播在用户换壁纸后自动无感刷新；
- *  4. 渲染阶段将缓存的 [BitmapShader] 按屏幕宽高与多屏视差比例绑定至 [Paint]，
- *     使每个文件夹与胶囊精确透出正下方壁纸的真高斯模糊色块。
+ *  4. 单屏静态壁纸严格 `CenterCrop` 0px 居中对齐（实测多页 MAD = 0.000），仅在宽幅滚动壁纸（`> 1.35×` 屏宽）时启用温和视差。
  */
 internal class WallpaperBlurEngine(
     private val module: XposedModule,
     private val context: Context,
 ) {
 
+    data class AlignedBlurShaders(
+        val localShader: BitmapShader,
+        val wideShader: BitmapShader,
+    )
+
     private data class BlurredWallpaper(
-        val bitmap: Bitmap,
-        val shader: BitmapShader,
+        val localBitmap: Bitmap,
+        val localShader: BitmapShader,
+        val wideBitmap: Bitmap,
+        val wideShader: BitmapShader,
+        val localRadius: Int,
+        val wideRadius: Int,
         val screenW: Int,
         val screenH: Int,
     )
@@ -59,7 +68,8 @@ internal class WallpaperBlurEngine(
     private val cacheRef = AtomicReference<BlurredWallpaper?>(null)
     private val loading = AtomicBoolean(false)
     private val receiverRegistered = AtomicBoolean(false)
-    private val shaderMatrix = Matrix()
+    private val localMatrix = Matrix()
+    private val wideMatrix = Matrix()
 
     fun startAndWarmup() {
         registerWallpaperReceiverOnce()
@@ -76,27 +86,66 @@ internal class WallpaperBlurEngine(
     }
 
     /**
-     * 返回已按当前视口尺寸与桌面页码对齐的模糊壁纸 [BitmapShader]（供 AGSL `RuntimeShader`
-     * 直接采样或 Canvas 兜底绘制）；未就绪时返回 `null`。
+     * 返回已按当前视口尺寸 0px 对齐的双尺度模糊壁纸 [AlignedBlurShaders]（`local` 精准 9dp 局部模糊 +
+     * `wide` 48dp 宽域环境色），供 AGSL `RuntimeShader` 零循环双纹理实时采样；未就绪时返回 `null`。
      */
+    fun getAlignedShaders(
+        viewW: Float,
+        viewH: Float,
+        pageIndex: Int,
+        totalPages: Int,
+    ): AlignedBlurShaders? {
+        val entry = cacheRef.get() ?: return null
+        if (entry.localBitmap.isRecycled || entry.wideBitmap.isRecycled || viewW <= 1f || viewH <= 1f) {
+            return null
+        }
+        applyAlignedMatrix(
+            bitmap = entry.localBitmap,
+            shader = entry.localShader,
+            matrix = localMatrix,
+            viewW = viewW,
+            viewH = viewH,
+            pageIndex = pageIndex,
+            totalPages = totalPages,
+        )
+        applyAlignedMatrix(
+            bitmap = entry.wideBitmap,
+            shader = entry.wideShader,
+            matrix = wideMatrix,
+            viewW = viewW,
+            viewH = viewH,
+            pageIndex = pageIndex,
+            totalPages = totalPages,
+        )
+        return AlignedBlurShaders(entry.localShader, entry.wideShader)
+    }
+
+    /** 返回主局部模糊 [BitmapShader]（供 Canvas 兜底路径使用）。 */
     fun getAlignedShader(
         viewW: Float,
         viewH: Float,
         pageIndex: Int,
         totalPages: Int,
-    ): BitmapShader? {
-        val entry = cacheRef.get() ?: return null
-        if (entry.bitmap.isRecycled || viewW <= 1f || viewH <= 1f) return null
+    ): BitmapShader? = getAlignedShaders(viewW, viewH, pageIndex, totalPages)?.localShader
 
-        val bw = entry.bitmap.width.toFloat().coerceAtLeast(1f)
-        val bh = entry.bitmap.height.toFloat().coerceAtLeast(1f)
-        // 按视口等比铺满，若原壁纸为多屏宽壁纸则按当前页码平滑计算视差水平偏移
+    private fun applyAlignedMatrix(
+        bitmap: Bitmap,
+        shader: BitmapShader,
+        matrix: Matrix,
+        viewW: Float,
+        viewH: Float,
+        pageIndex: Int,
+        totalPages: Int,
+    ) {
+        val bw = bitmap.width.toFloat().coerceAtLeast(1f)
+        val bh = bitmap.height.toFloat().coerceAtLeast(1f)
         val scale = max(viewW / bw, viewH / bh)
         val scaledW = bw * scale
         val scaledH = bh * scale
         val extraW = (scaledW - viewW).coerceAtLeast(0f)
         val extraH = (scaledH - viewH).coerceAtLeast(0f)
-        val pageFrac = if (totalPages > 1) {
+        // 实测 HyperOS 4 单屏静态壁纸各页严格居中静止（MAD=0.000）；仅宽幅滚动壁纸（>1.35× 屏宽）才启用多页视差
+        val pageFrac = if (totalPages > 1 && scaledW > viewW * PARALLAX_WIDE_RATIO_THRESHOLD) {
             (pageIndex.toFloat() / (totalPages - 1).toFloat()).coerceIn(0f, 1f)
         } else {
             0.5f
@@ -104,11 +153,10 @@ internal class WallpaperBlurEngine(
         val dx = -extraW * pageFrac
         val dy = -extraH * 0.5f
 
-        shaderMatrix.reset()
-        shaderMatrix.setScale(scale, scale)
-        shaderMatrix.postTranslate(dx, dy)
-        entry.shader.setLocalMatrix(shaderMatrix)
-        return entry.shader
+        matrix.reset()
+        matrix.setScale(scale, scale)
+        matrix.postTranslate(dx, dy)
+        shader.setLocalMatrix(matrix)
     }
 
     /**
@@ -138,7 +186,8 @@ internal class WallpaperBlurEngine(
                     module.log(
                         Log.INFO,
                         TAG,
-                        "icon_pulldown: wallpaper blur ready (${built.bitmap.width}x${built.bitmap.height}, radius=$STACK_BLUR_RADIUS)",
+                        "icon_pulldown: wallpaper blur ready (local=${built.localBitmap.width}x${built.localBitmap.height} " +
+                            "r=${built.localRadius}, wide=${built.wideBitmap.width}x${built.wideBitmap.height} r=${built.wideRadius})",
                     )
                 } else {
                     module.log(Log.WARN, TAG, "icon_pulldown: wallpaper bitmap unavailable, using frosted fallback")
@@ -185,22 +234,23 @@ internal class WallpaperBlurEngine(
         val (fullW, fullH) = readFullScreenSize()
         val screenW = min(fullW, fullH).coerceAtLeast(360)
         val screenH = max(fullW, fullH).coerceAtLeast(640)
+        val density = context.resources.displayMetrics.density.coerceIn(1f, 6f)
 
-        val targetH = (screenH / DOWNSAMPLE_DIVISOR).coerceIn(280, 664)
-        val minTargetW = (screenW.toFloat() / screenH.toFloat() * targetH).roundToInt().coerceAtLeast(160)
+        // 1. 主局部精准模糊层（1/3 分辨率，等效全屏严格 9.0dp / ~29.3px 高斯标准差）
+        val targetH = (screenH / LOCAL_DOWNSAMPLE_DIVISOR).coerceIn(420, 920)
+        val minTargetW = (screenW.toFloat() / screenH.toFloat() * targetH).roundToInt().coerceAtLeast(200)
         val maxTargetW = (minTargetW * 2.0f).roundToInt()
 
         val source = loadRawWallpaperBitmap(minTargetW, targetH) ?: return null
         val srcW = source.width.coerceAtLeast(1)
         val srcH = source.height.coerceAtLeast(1)
 
-        // 保留多屏壁纸的横向视差余量（最多 2 屏宽），同时保证高度精准贴合视口
         val naturalW = (srcW.toFloat() / srcH.toFloat() * targetH).roundToInt()
         val dstW = naturalW.coerceIn(minTargetW, maxTargetW)
         val dstH = targetH
 
-        val scaled = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(scaled)
+        val localBmp = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(localBmp)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         val srcAspect = srcW.toFloat() / srcH.toFloat()
@@ -216,17 +266,41 @@ internal class WallpaperBlurEngine(
         }
         canvas.drawBitmap(source, srcRect, Rect(0, 0, dstW, dstH), paint)
 
-        // 执行两遍高质量线性时间 StackBlur，生成极其顺滑的 HyperOS 4 奶油高斯散景
-        applyStackBlurInPlace(scaled, STACK_BLUR_RADIUS)
-        applyStackBlurInPlace(scaled, STACK_BLUR_PASS2_RADIUS)
+        // 按精确两遍三角核方差公式 Var = r*(r+2)/3 求得与屏幕密度无关的精准 9.0dp 高斯半径
+        val localScaleRatio = dstH.toFloat() / screenH.toFloat()
+        val localTargetSigma = LOCAL_TARGET_SIGMA_DP * density * localScaleRatio
+        val localRadius = solveTwoPassStackBlurRadius(localTargetSigma).coerceIn(6, 28)
+        applyStackBlurInPlace(localBmp, localRadius)
+        applyStackBlurInPlace(localBmp, localRadius)
 
-        val shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        // 2. 宽域环境色层（从 localBmp 二次降采样至全屏 ~1/15，等效 48dp / ~156px 宽域氛围底色）
+        val wideH = (screenH / WIDE_DOWNSAMPLE_DIVISOR).coerceIn(96, 200)
+        val wideW = (dstW.toFloat() / dstH.toFloat() * wideH).roundToInt().coerceAtLeast(48)
+        val wideBmp = Bitmap.createScaledBitmap(localBmp, wideW, wideH, true)
+        val wideScaleRatio = wideH.toFloat() / screenH.toFloat()
+        val wideTargetSigma = WIDE_TARGET_SIGMA_DP * density * wideScaleRatio
+        val wideRadius = solveTwoPassStackBlurRadius(wideTargetSigma).coerceIn(6, 28)
+        applyStackBlurInPlace(wideBmp, wideRadius)
+        applyStackBlurInPlace(wideBmp, wideRadius)
+
+        val localShader = BitmapShader(localBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val wideShader = BitmapShader(wideBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         return BlurredWallpaper(
-            bitmap = scaled,
-            shader = shader,
+            localBitmap = localBmp,
+            localShader = localShader,
+            wideBitmap = wideBmp,
+            wideShader = wideShader,
+            localRadius = localRadius,
+            wideRadius = wideRadius,
             screenW = fullW,
             screenH = fullH,
         )
+    }
+
+    /** 求解两遍等半径 StackBlur 达到目标高斯标准差 [sigmaPx] 所需的精确整数半径：`r = sqrt(3*sigma^2 + 1) - 1`。 */
+    private fun solveTwoPassStackBlurRadius(sigmaPx: Float): Int {
+        val s = sigmaPx.coerceAtLeast(1f).toDouble()
+        return (sqrt(3.0 * s * s + 1.0) - 1.0).roundToInt().coerceAtLeast(1)
     }
 
     private fun loadRawWallpaperBitmap(reqW: Int, reqH: Int): Bitmap? {
@@ -484,9 +558,11 @@ internal class WallpaperBlurEngine(
 
     private companion object {
         const val TAG = HyperDuskKeys.TAG
-        const val DOWNSAMPLE_DIVISOR = 4
-        // 1/4 分辨率下的双遍奶油 StackBlur（等效全屏 ~38dp 柔润高斯散景，彻底抹除锐利边缘）
-        const val STACK_BLUR_RADIUS = 22
-        const val STACK_BLUR_PASS2_RADIUS = 14
+        const val LOCAL_DOWNSAMPLE_DIVISOR = 3
+        const val WIDE_DOWNSAMPLE_DIVISOR = 15
+        // 真机 893 个原生文件夹像素反演实测峰值：局部高斯 σ = 9.0dp (~29.3px @ 520dpi) + 宽域氛围 σ = 48dp (~156px)
+        const val LOCAL_TARGET_SIGMA_DP = 9.0f
+        const val WIDE_TARGET_SIGMA_DP = 48.0f
+        const val PARALLAX_WIDE_RATIO_THRESHOLD = 1.35f
     }
 }

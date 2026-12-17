@@ -69,6 +69,19 @@ internal class LauncherLayoutRepository(
     private val loading = AtomicBoolean(false)
     private val observerRegistered = AtomicBoolean(false)
 
+    @Volatile
+    private var lastLayoutSignature: Long = 0L
+
+    @Volatile
+    private var lastSyncCheckMs: Long = 0L
+
+    private data class LoadedLayout(
+        val snapshot: LauncherSnapshot,
+        val signature: Long,
+        val changed: Boolean,
+        val hasMissingShortcutBlob: Boolean,
+    )
+
     /** 单键 512 槽位缓存，轻松容纳全桌面 + 全部大小文件夹 200+ 应用且永不自驱逐。 */
     private val iconCache = object : LruCache<String, StyledIcon>(ICON_CACHE_CAPACITY) {
         override fun sizeOf(key: String, value: StyledIcon): Int = 1
@@ -126,6 +139,48 @@ internal class LauncherLayoutRepository(
             refreshAsync(force = false)
         }
         return current
+    }
+
+    /**
+     * 触发下沉瞬间执行毫秒级轻量元数据同步校验（不含 `icon` BLOB）：
+     * HyperOS 4 Rust 桌面直接写入 `launcher4x7.db-wal` 且不触发 `ContentObserver`，
+     * 本方法实时读取最新 WAL 标量行并比对 64-bit 结构签名——无变化时零分配直接返回，
+     * 一旦检测到大文件夹拖动、小文件夹改动或桌面增删移动即当场 0 延迟更新快照。
+     */
+    fun getFreshSnapshotSync(): LauncherSnapshot {
+        val current = snapshotRef.get()
+        val nowMs = SystemClock.uptimeMillis()
+        if (current.pages.isNotEmpty() && !dirty.get() && (nowMs - lastSyncCheckMs) < SYNC_CHECK_MIN_INTERVAL_MS) {
+            return current
+        }
+        val t0 = SystemClock.elapsedRealtime()
+        return try {
+            lastSyncCheckMs = nowMs
+            val result = loadFromProvider(includeBlobs = false)
+            if (result.changed) {
+                snapshotRef.set(result.snapshot)
+                lastLayoutSignature = result.signature
+                dirty.set(false)
+                val syncMs = (SystemClock.elapsedRealtime() - t0).coerceAtLeast(0L)
+                val totalSlots = result.snapshot.pages.sumOf { it.slots.size }
+                module.log(
+                    Log.INFO,
+                    TAG,
+                    "icon_pulldown: layout synced live (changed=true, pages=${result.snapshot.pages.size}, " +
+                        "slots=$totalSlots, missingBlob=${result.hasMissingShortcutBlob}, syncMs=${syncMs}ms)",
+                )
+                if (result.hasMissingShortcutBlob) {
+                    refreshAsync(force = true)
+                }
+                result.snapshot
+            } else {
+                dirty.set(false)
+                current
+            }
+        } catch (t: Throwable) {
+            module.log(Log.WARN, TAG, "icon_pulldown: live metadata sync failed, using cached snapshot", t)
+            current
+        }
     }
 
     /** 优先命中缓存，偶发未命中时即时同步加载并写入缓存，彻底杜绝单字占位（日历按当日键自动刷新）。 */
@@ -232,16 +287,18 @@ internal class LauncherLayoutRepository(
         executor.execute {
             try {
                 ensureIconCustomizerResolved()
-                val loaded = loadFromProvider()
-                snapshotRef.set(loaded)
+                val loaded = loadFromProvider(includeBlobs = true)
+                snapshotRef.set(loaded.snapshot)
+                lastLayoutSignature = loaded.signature
+                lastSyncCheckMs = SystemClock.uptimeMillis()
                 dirty.set(false)
-                val cachedCount = preloadIcons(loaded)
-                val totalSlots = loaded.pages.sumOf { it.slots.size }
+                val cachedCount = preloadIcons(loaded.snapshot)
+                val totalSlots = loaded.snapshot.pages.sumOf { it.slots.size }
                 module.log(
                     Log.INFO,
                     TAG,
-                    "icon_pulldown: launcher layout loaded (pages=${loaded.pages.size}, slots=$totalSlots, " +
-                        "dock=${loaded.dockApps.size}, icons=$cachedCount, blobs=${shortcutIconBlobs.size}, " +
+                    "icon_pulldown: launcher layout loaded (pages=${loaded.snapshot.pages.size}, slots=$totalSlots, " +
+                        "dock=${loaded.snapshot.dockApps.size}, icons=$cachedCount, blobs=${shortcutIconBlobs.size}, " +
                         "hyperIcon6=${getHyperIcon6Method != null}, custom6=${getCustomizedIcon6Method != null})",
                 )
                 mainHandler.post { onDataChanged?.invoke() }
@@ -301,10 +358,11 @@ internal class LauncherLayoutRepository(
         }
     }
 
-    private fun loadFromProvider(): LauncherSnapshot {
+    private fun loadFromProvider(includeBlobs: Boolean): LoadedLayout {
         val cr = context.contentResolver
+        var sig = FNV_OFFSET_BASIS
         val screenOrders = LinkedHashMap<Long, Int>()
-        cr.query(URI_SCREENS, null, null, null, "screenOrder ASC")?.use { c ->
+        cr.query(URI_SCREENS, PROJECTION_SCREENS_META, null, null, "screenOrder ASC")?.use { c ->
             val idIdx = c.getColumnIndex("_id")
             val orderIdx = c.getColumnIndex("screenOrder")
             while (c.moveToNext()) {
@@ -312,6 +370,8 @@ internal class LauncherLayoutRepository(
                 val sid = c.getLong(idIdx)
                 val order = if (orderIdx >= 0) c.getInt(orderIdx) else screenOrders.size
                 screenOrders[sid] = order
+                sig = mixSig(sig, sid)
+                sig = mixSig(sig, order.toLong())
             }
         }
 
@@ -329,8 +389,10 @@ internal class LauncherLayoutRepository(
         )
 
         val rows = ArrayList<RawRow>(256)
-        val freshBlobs = HashMap<Long, ByteArray>()
-        cr.query(URI_FAVORITES, null, null, null, null)?.use { c ->
+        val freshBlobs = if (includeBlobs) HashMap<Long, ByteArray>() else null
+        var hasMissingShortcutBlob = false
+        val favProjection = if (includeBlobs) null else PROJECTION_FAVORITES_META
+        cr.query(URI_FAVORITES, favProjection, null, null, null)?.use { c ->
             val idIdx = c.getColumnIndex("_id")
             val typeIdx = c.getColumnIndex("itemType")
             val containerIdx = c.getColumnIndex("container")
@@ -341,39 +403,76 @@ internal class LauncherLayoutRepository(
             val syIdx = c.getColumnIndex("spanY")
             val titleIdx = c.getColumnIndex("title")
             val intentIdx = c.getColumnIndex("intent")
-            val iconIdx = c.getColumnIndex("icon")
+            val iconIdx = if (includeBlobs) c.getColumnIndex("icon") else -1
             while (c.moveToNext()) {
                 if (idIdx < 0 || typeIdx < 0 || containerIdx < 0) continue
                 val rowId = c.getLong(idIdx)
                 val type = c.getInt(typeIdx)
-                if (iconIdx >= 0 && (type == ITEM_TYPE_SHORTCUT || type == ITEM_TYPE_DEEP_SHORTCUT)) {
-                    val blob = try {
-                        c.getBlob(iconIdx)
-                    } catch (_: Throwable) {
-                        null
+                val container = c.getLong(containerIdx)
+                val screen = if (screenIdx >= 0) c.getLong(screenIdx) else -1L
+                val cellX = if (xIdx >= 0) c.getInt(xIdx) else 0
+                val cellY = if (yIdx >= 0) c.getInt(yIdx) else 0
+                val spanX = if (sxIdx >= 0) c.getInt(sxIdx).coerceAtLeast(1) else 1
+                val spanY = if (syIdx >= 0) c.getInt(syIdx).coerceAtLeast(1) else 1
+                val title = if (titleIdx >= 0) (c.getString(titleIdx) ?: "") else ""
+                val intentUri = if (intentIdx >= 0) (c.getString(intentIdx) ?: "") else ""
+
+                if (includeBlobs) {
+                    if (iconIdx >= 0 && (type == ITEM_TYPE_SHORTCUT || type == ITEM_TYPE_DEEP_SHORTCUT)) {
+                        val blob = try {
+                            c.getBlob(iconIdx)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        if (blob != null && blob.isNotEmpty()) {
+                            freshBlobs?.put(rowId, blob)
+                        }
                     }
-                    if (blob != null && blob.isNotEmpty()) {
-                        freshBlobs[rowId] = blob
+                } else if (type == ITEM_TYPE_SHORTCUT || type == ITEM_TYPE_DEEP_SHORTCUT) {
+                    if (!shortcutIconBlobs.containsKey(rowId)) {
+                        hasMissingShortcutBlob = true
                     }
                 }
+
+                sig = mixSig(sig, rowId)
+                sig = mixSig(sig, type.toLong())
+                sig = mixSig(sig, container)
+                sig = mixSig(sig, screen)
+                sig = mixSig(sig, ((cellX and 0xFFFF) shl 16).toLong() or (cellY and 0xFFFF).toLong())
+                sig = mixSig(sig, ((spanX and 0xFFFF) shl 16).toLong() or (spanY and 0xFFFF).toLong())
+                sig = mixSig(sig, title.hashCode().toLong())
+                sig = mixSig(sig, intentUri.hashCode().toLong())
+
                 rows.add(
                     RawRow(
                         id = rowId,
                         itemType = type,
-                        container = c.getLong(containerIdx),
-                        screen = if (screenIdx >= 0) c.getLong(screenIdx) else -1L,
-                        cellX = if (xIdx >= 0) c.getInt(xIdx) else 0,
-                        cellY = if (yIdx >= 0) c.getInt(yIdx) else 0,
-                        spanX = if (sxIdx >= 0) c.getInt(sxIdx).coerceAtLeast(1) else 1,
-                        spanY = if (syIdx >= 0) c.getInt(syIdx).coerceAtLeast(1) else 1,
-                        title = if (titleIdx >= 0) (c.getString(titleIdx) ?: "") else "",
-                        intentUri = if (intentIdx >= 0) (c.getString(intentIdx) ?: "") else "",
+                        container = container,
+                        screen = screen,
+                        cellX = cellX,
+                        cellY = cellY,
+                        spanX = spanX,
+                        spanY = spanY,
+                        title = title,
+                        intentUri = intentUri,
                     ),
                 )
             }
         }
-        shortcutIconBlobs.clear()
-        shortcutIconBlobs.putAll(freshBlobs)
+        if (freshBlobs != null) {
+            shortcutIconBlobs.clear()
+            shortcutIconBlobs.putAll(freshBlobs)
+        }
+
+        val currentSnapshot = snapshotRef.get()
+        if (!includeBlobs && lastLayoutSignature != 0L && sig == lastLayoutSignature && currentSnapshot.pages.isNotEmpty()) {
+            return LoadedLayout(
+                snapshot = currentSnapshot,
+                signature = sig,
+                changed = false,
+                hasMissingShortcutBlob = hasMissingShortcutBlob,
+            )
+        }
 
         val folderChildrenMap = HashMap<Long, MutableList<LauncherAppItem>>()
         val dockApps = ArrayList<LauncherAppItem>()
@@ -451,12 +550,20 @@ internal class LauncherLayoutRepository(
             )
         }
 
-        return LauncherSnapshot(
+        val snapshot = LauncherSnapshot(
             pages = pages,
             dockApps = dockApps,
             loadedAtMs = SystemClock.uptimeMillis(),
         )
+        return LoadedLayout(
+            snapshot = snapshot,
+            signature = sig,
+            changed = true,
+            hasMissingShortcutBlob = hasMissingShortcutBlob,
+        )
     }
+
+    private fun mixSig(hash: Long, value: Long): Long = (hash xor value) * FNV_PRIME
 
     private fun toAppItem(
         id: Long,
@@ -1014,5 +1121,22 @@ internal class LauncherLayoutRepository(
 
         const val ICON_CACHE_CAPACITY = 512
         const val ICON_CACHE_PX = 196
+        const val SYNC_CHECK_MIN_INTERVAL_MS = 250L
+        const val FNV_OFFSET_BASIS = -3750763034362895579L
+        const val FNV_PRIME = 1099511628211L
+
+        val PROJECTION_SCREENS_META = arrayOf("_id", "screenOrder")
+        val PROJECTION_FAVORITES_META = arrayOf(
+            "_id",
+            "itemType",
+            "container",
+            "screen",
+            "cellX",
+            "cellY",
+            "spanX",
+            "spanY",
+            "title",
+            "intent",
+        )
     }
 }
